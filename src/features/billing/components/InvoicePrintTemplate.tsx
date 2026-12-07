@@ -272,8 +272,8 @@ export const InvoicePrintTemplate = React.forwardRef<
                     {invoice.vatAmount.toFixed(2)}
                   </td>
                 </tr>
-                {((invoice.status === "partially_paid" || invoice.status === "paid") &&
-                  Number(invoice.paidAmount ?? 0) > 0) ? (
+                {invoice.status === "partially_paid" &&
+                  Number(invoice.paidAmount ?? 0) > 0 ? (
                   <>
                     <tr className="border-b border-blue-200 font-bold text-slate-900 bg-slate-50/70">
                       <td className="p-1.5 text-left">TOTAL</td>
@@ -290,9 +290,7 @@ export const InvoicePrintTemplate = React.forwardRef<
                       </td>
                     </tr>
                     <tr className="bg-[#004ba0] text-white font-bold">
-                      <td className="p-2 text-left">
-                        {invoice.status === "paid" ? "PAID IN FULL" : "BALANCE DUE"}
-                      </td>
+                      <td className="p-2 text-left">BALANCE DUE</td>
                       <td className="p-2 text-right text-sm">
                         {Number(invoice.balance ?? 0).toFixed(2)}
                       </td>
