@@ -621,6 +621,7 @@ export function useInvoiceWizardForm({
       notes: finalNotes,
       terms: "Due Upon Receipt",
       status: "draft" as const,
+      taxMode,
       selectedCertificateIds: selectedCertIds
         .filter((id) => id.startsWith("cert-"))
         .map((id) => id.substring(5)),
@@ -637,6 +638,7 @@ export function useInvoiceWizardForm({
       calculations,
       description,
       notes,
+      taxMode,
       groupingMode,
       selectedCertIds,
     ],

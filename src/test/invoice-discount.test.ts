@@ -174,4 +174,59 @@ describe("Invoice Discount Calculation Engine", () => {
     expect(result.vatAmount).toBe(45);
     expect(result.total).toBe(945);
   });
+
+  it("prevents 1-fil VAT rounding drift on VAT-inclusive multi-item and single-item totals", () => {
+    const threeItems: BillableCertificateItem[] = [
+      { ...dummyCertificates[0], id: "cert-1", rawId: "c1" },
+      { ...dummyCertificates[1], id: "cert-2", rawId: "c2" },
+      { ...dummyCertificates[0], id: "cert-3", rawId: "c3", participantName: "Charlie" },
+    ];
+    const threeAt100 = calculateInvoice({
+      isTrainingOrInspection: true,
+      selectedItems: threeItems,
+      courseRates: { "First Aid Level 2": "100" },
+      manualLineItems: [],
+      taxMode: "inclusive",
+    });
+    expect(threeAt100.subtotal).toBe(285.71);
+    expect(threeAt100.vatAmount).toBe(14.29);
+    expect(threeAt100.total).toBe(300);
+
+    const fourItems: BillableCertificateItem[] = [
+      ...threeItems,
+      { ...dummyCertificates[1], id: "cert-4", rawId: "c4", participantName: "Dana" },
+    ];
+    const fourAt100 = calculateInvoice({
+      isTrainingOrInspection: true,
+      selectedItems: fourItems,
+      courseRates: { "First Aid Level 2": "100" },
+      manualLineItems: [],
+      taxMode: "inclusive",
+    });
+    expect(fourAt100.subtotal).toBe(380.95);
+    expect(fourAt100.vatAmount).toBe(19.05);
+    expect(fourAt100.total).toBe(400);
+
+    const oneAt250 = calculateInvoice({
+      isTrainingOrInspection: true,
+      selectedItems: [dummyCertificates[0]],
+      courseRates: { "First Aid Level 2": "250" },
+      manualLineItems: [],
+      taxMode: "inclusive",
+    });
+    expect(oneAt250.subtotal).toBe(238.1);
+    expect(oneAt250.vatAmount).toBe(11.9);
+    expect(oneAt250.total).toBe(250);
+
+    const oneAt800 = calculateInvoice({
+      isTrainingOrInspection: true,
+      selectedItems: [dummyCertificates[0]],
+      courseRates: { "First Aid Level 2": "800" },
+      manualLineItems: [],
+      taxMode: "inclusive",
+    });
+    expect(oneAt800.subtotal).toBe(761.9);
+    expect(oneAt800.vatAmount).toBe(38.1);
+    expect(oneAt800.total).toBe(800);
+  });
 });

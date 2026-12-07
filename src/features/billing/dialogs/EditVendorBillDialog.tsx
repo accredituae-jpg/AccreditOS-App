@@ -29,6 +29,13 @@ interface EditVendorBillDialogProps {
   onSuccess: () => void;
 }
 
+const formatLocalYMD = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
 export function EditVendorBillDialog({
   bill,
   open,
@@ -37,6 +44,8 @@ export function EditVendorBillDialog({
 }: EditVendorBillDialogProps) {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
+  const [billDate, setBillDate] = useState<Date>();
   const [dueDate, setDueDate] = useState<Date>();
   const [periodStart, setPeriodStart] = useState<Date>();
   const [periodEnd, setPeriodEnd] = useState<Date>();
@@ -60,6 +69,8 @@ export function EditVendorBillDialog({
 
   useEffect(() => {
     if (open && bill) {
+      setSupplierInvoiceNumber(bill.supplierInvoiceNumber || "");
+      setBillDate(bill.date ? new Date(bill.date) : undefined);
       setDueDate(bill.dueDate ? new Date(bill.dueDate) : undefined);
       setPeriodStart(bill.billingPeriodStart ? new Date(bill.billingPeriodStart) : undefined);
       setPeriodEnd(bill.billingPeriodEnd ? new Date(bill.billingPeriodEnd) : undefined);
@@ -143,9 +154,11 @@ export function EditVendorBillDialog({
     setIsSubmitting(true);
     try {
       const payload: any = {
-        dueDate: dueDate.toISOString().split("T")[0],
-        billingPeriodStart: periodStart ? periodStart.toISOString().split("T")[0] : null,
-        billingPeriodEnd: periodEnd ? periodEnd.toISOString().split("T")[0] : null,
+        supplierInvoiceNumber: supplierInvoiceNumber.trim() || null,
+        date: billDate ? formatLocalYMD(billDate) : undefined,
+        dueDate: formatLocalYMD(dueDate),
+        billingPeriodStart: periodStart ? formatLocalYMD(periodStart) : null,
+        billingPeriodEnd: periodEnd ? formatLocalYMD(periodEnd) : null,
         notes: notes.trim(),
         vendorTRN: vendorTRN.trim() || null,
         vendorPhone: vendorPhone.trim() || null,
@@ -237,6 +250,28 @@ export function EditVendorBillDialog({
             <Badge variant="outline" className="ml-2 capitalize text-xs">
               {bill.status}
             </Badge>
+          </div>
+        </div>
+
+        {/* Supplier Invoice # & Bill Date */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Supplier Invoice #</Label>
+            <Input
+              value={supplierInvoiceNumber}
+              onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
+              placeholder="e.g. ARB-AUH-00823"
+              className="h-9 text-xs font-mono"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Bill / Invoice Date</Label>
+            <CustomCalendar
+              value={billDate}
+              onChange={setBillDate}
+              placeholder="Select invoice date"
+            />
           </div>
         </div>
 

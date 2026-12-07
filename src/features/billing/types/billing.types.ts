@@ -73,6 +73,7 @@ export interface Invoice {
   dueDate: string;
   description: string;
   currency: string;
+  taxMode?: "exclusive" | "inclusive";
   notes?: string;
   terms?: string;
   selectedCertificateIds?: string[];
@@ -197,6 +198,7 @@ export interface VendorPayment {
 export interface VendorBill {
   id: string;
   billNumber: string;
+  supplierInvoiceNumber?: string | null;
   awardingBodyId: string;
   vendorName: string;
   vendorTRN?: string;

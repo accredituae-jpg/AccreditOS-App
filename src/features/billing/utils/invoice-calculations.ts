@@ -63,6 +63,26 @@ export interface InvoiceCalculationResult {
 }
 
 /**
+ * Compute 5% UAE VAT on a 2-decimal taxable amount.
+ * Uses half-up in exclusive mode and half-even in inclusive mode so rounded net + VAT matches integer gross totals.
+ */
+function computeVat5Percent(amount: number, taxMode: TaxMode): number {
+  const netCents = Math.round(amount * 100);
+  const vatInTenThousandths = netCents * 5;
+  const floorCents = Math.floor(vatInTenThousandths / 100);
+  const rem = vatInTenThousandths % 100;
+  const roundedCents =
+    taxMode === "inclusive"
+      ? rem > 50 || (rem === 50 && floorCents % 2 === 1)
+        ? floorCents + 1
+        : floorCents
+      : rem >= 50
+      ? floorCents + 1
+      : floorCents;
+  return roundedCents / 100;
+}
+
+/**
  * Pure calculation engine for invoice line items and totals
  * Supports:
  * - Exclusive: 150 AED + 5% VAT (7.50) = 157.50 AED
@@ -137,6 +157,30 @@ export function calculateInvoice({
         trainingId: !isCert ? item.rawId : null,
       };
     });
+
+    if (taxMode === "inclusive" && lineItems.length > 0) {
+      const grossTotalCents = lineItems.reduce(
+        (sum, li) => sum + Math.round(li.lineTotal * 100),
+        0
+      );
+      const targetNetCents = Math.round((grossTotalCents * 100) / 105);
+      let netDeltaCents =
+        targetNetCents -
+        lineItems.reduce((sum, li) => sum + Math.round(li.lineSubtotal * 100), 0);
+
+      for (let i = lineItems.length - 1; i >= 0 && netDeltaCents !== 0; i--) {
+        const li = lineItems[i];
+        if (li.quantity !== 1) continue;
+        const step = netDeltaCents > 0 ? 1 : -1;
+        const newSubCents = Math.round(li.lineSubtotal * 100) + step;
+        if (newSubCents < 0) continue;
+        const grossCents = Math.round(li.lineTotal * 100);
+        li.unitPrice = newSubCents / 100;
+        li.lineSubtotal = li.unitPrice;
+        li.lineVat = (grossCents - newSubCents) / 100;
+        netDeltaCents -= step;
+      }
+    }
   } else {
     // Manual line items (for general invoices or training without certificates)
     lineItems = manualLineItems.map((item, index) => {
@@ -218,7 +262,10 @@ export function calculateInvoice({
       lineBase = Math.max(0, lineBase - lineGlobalPortion);
     }
 
-    const lineVat = Number((lineBase * (li.vatPercent / 100)).toFixed(2));
+    const lineVat =
+      Number(li.vatPercent) === 5
+        ? computeVat5Percent(lineBase, taxMode)
+        : Number((lineBase * (li.vatPercent / 100)).toFixed(2));
     const lineTotal = Number((lineBase + lineVat).toFixed(2));
 
     totalVat += lineVat;
@@ -232,8 +279,8 @@ export function calculateInvoice({
 
   const totalDiscount = totalLineDiscount + effectiveGlobalDiscount;
   const taxableAmount = Math.max(0, subtotal - totalDiscount);
-  // UAE FTA VAT: 5% assessed on the net taxable amount
-  const overallVat = Number((taxableAmount * 0.05).toFixed(2));
+  // UAE FTA VAT: 5% assessed on the net taxable amount (half-even in inclusive mode preserves exact gross totals)
+  const overallVat = computeVat5Percent(taxableAmount, taxMode);
 
   // Reconcile rounding delta between line items and overall VAT
   const lineVatSum = updatedLineItems.reduce((acc, li) => acc + li.lineVat, 0);

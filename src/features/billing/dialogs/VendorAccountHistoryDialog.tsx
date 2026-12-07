@@ -184,6 +184,12 @@ export function VendorAccountHistoryDialog({
                           {b.billNumber}
                         </span>
 
+                        {b.supplierInvoiceNumber && (
+                          <span className="font-mono text-[10px] text-foreground bg-muted px-1.5 py-0.2 rounded font-semibold border border-border/60">
+                            {b.supplierInvoiceNumber}
+                          </span>
+                        )}
+
                         {primaryReceiptNo && (
                           <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.2 rounded font-semibold">
                             {paymentNumbers.length === 1 ? primaryReceiptNo : `${paymentNumbers.length} Receipts`}

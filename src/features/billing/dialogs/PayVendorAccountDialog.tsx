@@ -43,6 +43,8 @@ export function PayVendorAccountDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
+  const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
+  const [billDate, setBillDate] = useState<Date>(new Date());
   const [paymentAmount, setPaymentAmount] = useState<string>("");
   const [paymentDate, setPaymentDate] = useState<Date>(new Date());
   const [paymentMethod, setPaymentMethod] = useState<"BANK_TRANSFER" | "CHEQUE" | "CASH">("BANK_TRANSFER");
@@ -67,6 +69,8 @@ export function PayVendorAccountDialog({
 
       // Default amount to full pending balance or empty
       setPaymentAmount(totalObligation > 0 ? totalObligation.toFixed(2) : "");
+      setSupplierInvoiceNumber("");
+      setBillDate(new Date());
       setPaymentDate(new Date());
       setPaymentMethod("BANK_TRANSFER");
       setReferenceNo("");
@@ -131,11 +135,15 @@ export function PayVendorAccountDialog({
 
     setIsSubmitting(true);
     try {
+      const formatYMD = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const res = await apiPayVendor({
         awardingBodyId: vendor.id,
+        supplierInvoiceNumber: selectedCertIds.length > 0 ? supplierInvoiceNumber.trim() || undefined : undefined,
+        date: selectedCertIds.length > 0 && billDate ? formatYMD(billDate) : undefined,
         certificateIds: selectedCertIds,
         amount: payAmtNum,
-        paymentDate: paymentDate.toISOString().split("T")[0],
+        paymentDate: formatYMD(paymentDate),
         paymentMethod,
         referenceNo: referenceNo.trim() || undefined,
         bankAccount: bankAccount.trim() || undefined,
@@ -289,6 +297,28 @@ export function PayVendorAccountDialog({
             onCheckedChange={setIsVatEnabled}
           />
         </div>
+
+        {selectedCertIds.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Supplier Invoice # (Optional)</Label>
+              <Input
+                value={supplierInvoiceNumber}
+                onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
+                placeholder="e.g. ARB-AUH-00823"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Bill / Invoice Date</Label>
+              <CustomCalendar
+                value={billDate}
+                onChange={(d) => d && setBillDate(d)}
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Payment Amount & Calculation Preview */}

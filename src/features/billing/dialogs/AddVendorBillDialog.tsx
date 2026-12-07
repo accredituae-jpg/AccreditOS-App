@@ -24,6 +24,13 @@ interface AddVendorBillDialogProps {
   onSuccess: () => void;
 }
 
+const formatLocalYMD = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
 export function AddVendorBillDialog({
   open,
   onOpenChange,
@@ -33,6 +40,8 @@ export function AddVendorBillDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [awardingBodies, setAwardingBodies] = useState<any[]>([]);
   const [selectedBodyId, setSelectedBodyId] = useState<string>("");
+  const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
+  const [billDate, setBillDate] = useState<Date>(new Date());
   const [dueDate, setDueDate] = useState<Date>();
   const [periodStart, setPeriodStart] = useState<Date>();
   const [periodEnd, setPeriodEnd] = useState<Date>();
@@ -51,6 +60,9 @@ export function AddVendorBillDialog({
           setSelectedBodyId(bodies[0].id);
         }
       });
+      setSupplierInvoiceNumber("");
+      setBillDate(new Date());
+      setNotes("");
       // Default due date to 30 days from now
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 30);
@@ -71,8 +83,8 @@ export function AddVendorBillDialog({
   useEffect(() => {
     if (open && selectedBodyId) {
       setLoadingCandidates(true);
-      const fromStr = periodStart ? periodStart.toISOString().split("T")[0] : undefined;
-      const toStr = periodEnd ? periodEnd.toISOString().split("T")[0] : undefined;
+      const fromStr = periodStart ? formatLocalYMD(periodStart) : undefined;
+      const toStr = periodEnd ? formatLocalYMD(periodEnd) : undefined;
 
       apiGetVendorBillCandidates(selectedBodyId, fromStr, toStr)
         .then((res) => {
@@ -124,10 +136,12 @@ export function AddVendorBillDialog({
     try {
       const res = await apiCreateVendorBill({
         awardingBodyId: selectedBodyId,
-        dueDate: dueDate.toISOString().split("T")[0],
+        supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
+        date: billDate ? formatLocalYMD(billDate) : undefined,
+        dueDate: formatLocalYMD(dueDate),
         certificateIds: selectedCertIds,
-        billingPeriodStart: periodStart ? periodStart.toISOString().split("T")[0] : undefined,
-        billingPeriodEnd: periodEnd ? periodEnd.toISOString().split("T")[0] : undefined,
+        billingPeriodStart: periodStart ? formatLocalYMD(periodStart) : undefined,
+        billingPeriodEnd: periodEnd ? formatLocalYMD(periodEnd) : undefined,
         notes: notes.trim(),
         isVatEnabled,
       });
@@ -189,6 +203,27 @@ export function AddVendorBillDialog({
               ))}
             </SelectContent>
           </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs font-semibold">Supplier Invoice #</Label>
+          <Input
+            value={supplierInvoiceNumber}
+            onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
+            placeholder="e.g. ARB-AUH-00823"
+            className="h-9 text-xs font-mono"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label className="text-xs font-semibold">Bill / Invoice Date *</Label>
+          <CustomCalendar
+            value={billDate}
+            onChange={setBillDate}
+            placeholder="Select invoice date"
+          />
         </div>
 
         <div className="space-y-2">

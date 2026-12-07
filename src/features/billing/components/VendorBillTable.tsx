@@ -174,6 +174,11 @@ export const VendorBillTable = memo(function VendorBillTable({
                         <p className="font-mono font-bold text-primary text-xs tracking-tight group-hover:underline">
                           {bill.billNumber}
                         </p>
+                        {bill.supplierInvoiceNumber && (
+                          <p className="font-mono font-semibold text-foreground text-[11px] truncate max-w-[160px]" title={`Supplier Inv #: ${bill.supplierInvoiceNumber}`}>
+                            Inv: {bill.supplierInvoiceNumber}
+                          </p>
+                        )}
                         <p className="text-[11px] text-muted-foreground">
                           {bill.lineItems?.length || 0} cert item{(bill.lineItems?.length || 0) === 1 ? "" : "s"}
                         </p>

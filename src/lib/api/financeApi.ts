@@ -385,6 +385,8 @@ export async function apiGetClientsSummary(): Promise<ApiResponse<ClientsSummary
 
 export async function apiPayVendor(data: {
   awardingBodyId: string;
+  supplierInvoiceNumber?: string;
+  date?: string;
   certificateIds?: string[];
   amount: number;
   paymentDate: string;

@@ -37,8 +37,7 @@ import {
   formatDateToDDMMYYYY,
 } from "../utils/billing.utils";
 import { useInvoiceCertificatesQuery } from "../hooks/useInvoiceCertificatesQuery";
-import { TaxMode } from "../utils/invoice-calculations";
-import { getCourseShortName } from "../utils/course-abbreviation";
+import { calculateInvoice, TaxMode } from "../utils/invoice-calculations";
 
 interface EditInvoiceDialogProps {
   invoice: Invoice | null;
@@ -163,8 +162,9 @@ export function EditInvoiceDialog({
         setEditDiscountValue("");
       }
 
-      // Initial tax mode (always with tax)
-      setTaxMode("exclusive");
+      const initialTaxMode: TaxMode =
+        invoice.taxMode === "inclusive" ? "inclusive" : "exclusive";
+      setTaxMode(initialTaxMode);
 
       // Mode detection
       const hasCertsOrTrainings = invoice.lineItems?.some(
@@ -227,7 +227,10 @@ export function EditInvoiceDialog({
         }
 
         const groupKey = `${course}:::${awardingBody}`;
-        const unitPriceNum = Number(li.unitPrice) || 0;
+        const unitPriceNum =
+          initialTaxMode === "inclusive"
+            ? Number(li.lineTotal) || Number(((Number(li.unitPrice) || 0) * 1.05).toFixed(2))
+            : Number(li.unitPrice) || 0;
         if (!initialRates[groupKey] && unitPriceNum > 0) {
           initialRates[groupKey] = String(unitPriceNum);
         }
@@ -416,99 +419,57 @@ export function EditInvoiceDialog({
     });
   }, [availableUnbilled, unbilledSearch]);
 
-  // Calculate training line items and totals
-  const calculatedTrainingLineItems = useMemo(() => {
-    return candidateItems.map((cand, index) => {
+  // Calculate training line items and totals via shared calculation engine
+  const trainingCalculations = useMemo(() => {
+    const effectiveRates: Record<string, string> = { ...courseRates };
+    candidateItems.forEach((cand) => {
       const groupKey = `${cand.course}:::${cand.awardingBody || "General"}`;
-      const rawRate =
-        parseFloat(courseRates[groupKey] ?? courseRates[cand.course]) ||
-        cand.unitPrice ||
-        0;
-
-      let unitPrice = rawRate;
-      let vatPercent = 5.0;
-      let lineSubtotal = rawRate;
-      let lineVat = 0;
-      let lineTotal = rawRate;
-
-      if (taxMode === "inclusive") {
-        vatPercent = 5.0;
-        unitPrice = Number((rawRate / 1.05).toFixed(2));
-        lineSubtotal = unitPrice;
-        lineVat = Number((rawRate - unitPrice).toFixed(2));
-        lineTotal = rawRate;
-      } else {
-        // Exclusive: 5% VAT on top
-        vatPercent = 5.0;
-        unitPrice = rawRate;
-        lineSubtotal = rawRate;
-        lineVat = Number((rawRate * 0.05).toFixed(2));
-        lineTotal = Number((rawRate + lineVat).toFixed(2));
+      if (!effectiveRates[groupKey] && !effectiveRates[cand.course] && cand.unitPrice) {
+        effectiveRates[groupKey] = String(cand.unitPrice);
       }
-
-      const certNum = cand.certificateNumber
-        ? cand.certificateNumber.match(/\d+/)?.[0] || cand.certificateNumber
-        : null;
-      const descPrefix = certNum ? `${certNum} - ` : "";
-
-      const isCert = cand.type === "certificate";
-      const courseShort = getCourseShortName(cand.course);
-      return {
-        id: cand.lineItemId,
-        description: `${descPrefix}${cand.participantName} - ${courseShort}`,
-        quantity: 1,
-        unit: isCert ? "Cert" : "Session",
-        unitPrice,
-        discount: 0,
-        vatPercent,
-        lineSubtotal,
-        lineVat,
-        lineTotal,
-        certificateId: isCert ? cand.rawId : null,
-        trainingId: !isCert ? cand.rawId : null,
-        sortOrder: index,
-      };
-    });
-  }, [candidateItems, courseRates, taxMode]);
-
-  const trainingTotals = useMemo(() => {
-    let subtotal = 0;
-    let totalVat = 0;
-    let total = 0;
-
-    calculatedTrainingLineItems.forEach((li) => {
-      subtotal += li.lineSubtotal;
-      totalVat += li.lineVat;
-      total += li.lineTotal;
     });
 
-    const parsedVal = parseFloat(editDiscountValue) || 0;
-    let disc = 0;
-    let discRate = 0;
-
-    if (parsedVal > 0 && subtotal > 0) {
-      if (editDiscountType === "percentage") {
-        const pct = Math.min(100, Math.max(0, parsedVal));
-        discRate = pct;
-        disc = (subtotal * pct) / 100;
-      } else {
-        disc = Math.min(subtotal, Math.max(0, parsedVal));
-        discRate =
-          subtotal > 0 ? Number(((disc / subtotal) * 100).toFixed(2)) : 0;
-      }
-    }
-
-    const finalTotal = Math.max(0, Math.round((total - disc) * 100) / 100);
+    const result = calculateInvoice({
+      isTrainingOrInspection: true,
+      selectedItems: candidateItems.map((cand) => ({
+        id: cand.id,
+        rawId: cand.rawId,
+        type: cand.type,
+        serviceType: cand.serviceType,
+        participantName: cand.participantName,
+        course: cand.course,
+        awardingBody: cand.awardingBody,
+        certificateNumber: cand.certificateNumber,
+      })),
+      courseRates: effectiveRates,
+      manualLineItems: [],
+      taxMode,
+      discountType: editDiscountType,
+      discountValue: editDiscountValue,
+    });
 
     return {
-      subtotal: Math.round(subtotal * 100) / 100,
-      discount: Math.round(disc * 100) / 100,
-      discountRate: discRate,
-      discountType: editDiscountType,
-      vatAmount: Math.round(totalVat * 100) / 100,
-      total: finalTotal,
+      ...result,
+      lineItems: result.lineItems.map((li, index) => ({
+        ...li,
+        id: candidateItems[index]?.lineItemId,
+      })),
     };
-  }, [calculatedTrainingLineItems, editDiscountValue, editDiscountType]);
+  }, [candidateItems, courseRates, taxMode, editDiscountType, editDiscountValue]);
+
+  const calculatedTrainingLineItems = trainingCalculations.lineItems;
+
+  const trainingTotals = useMemo(
+    () => ({
+      subtotal: trainingCalculations.subtotal,
+      discount: trainingCalculations.discount,
+      discountRate: trainingCalculations.discountRate ?? 0,
+      discountType: trainingCalculations.discountType ?? editDiscountType,
+      vatAmount: trainingCalculations.vatAmount,
+      total: trainingCalculations.total,
+    }),
+    [trainingCalculations, editDiscountType],
+  );
 
   // Manual Line Items calculations
   const manualTotals = useMemo(() => {
@@ -628,6 +589,7 @@ export function EditInvoiceDialog({
 
       if (canEditLineItems) {
         if (mode === "training") {
+          payload.taxMode = taxMode;
           payload.amount = trainingTotals.subtotal;
           payload.subtotal = trainingTotals.subtotal;
           payload.discount = trainingTotals.discount;
@@ -637,6 +599,7 @@ export function EditInvoiceDialog({
           payload.totalAmount = trainingTotals.total;
           payload.lineItems = calculatedTrainingLineItems;
         } else {
+          payload.taxMode = "exclusive";
           payload.amount = manualTotals.subtotal;
           payload.subtotal = manualTotals.subtotal;
           payload.discount = manualTotals.discount;
@@ -662,6 +625,7 @@ export function EditInvoiceDialog({
         }
       } else {
         delete payload.lineItems;
+        delete payload.taxMode;
         const origDisc = Number((invoice as any).discountAmount ?? (invoice as any).discount ?? 0);
         payload.discount = origDisc;
         payload.discountAmount = origDisc;

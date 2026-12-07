@@ -133,7 +133,13 @@ export function VendorBillDetailsDialog({
           </div>
           <div className="flex flex-col sm:items-end gap-1">
             {getStatusBadge(activeBill.status)}
-            <p className="text-[11px] text-muted-foreground mt-1">Due Date: <span className="font-semibold text-foreground">{activeBill.dueDate}</span></p>
+            {activeBill.supplierInvoiceNumber && (
+              <p className="text-[11px] font-mono font-semibold text-foreground mt-0.5">
+                Supplier Inv #: <span className="text-primary">{activeBill.supplierInvoiceNumber}</span>
+              </p>
+            )}
+            <p className="text-[11px] text-muted-foreground mt-0.5">Bill Date: <span className="font-semibold text-foreground">{activeBill.date}</span></p>
+            <p className="text-[11px] text-muted-foreground">Due Date: <span className="font-semibold text-foreground">{activeBill.dueDate}</span></p>
           </div>
         </div>
 

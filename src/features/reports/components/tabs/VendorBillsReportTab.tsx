@@ -50,7 +50,9 @@ import {
 
 const VENDOR_BILLS_COLUMNS = [
   "BILL NO",
+  "SUPPLIER INV #",
   "AWARDING BODY",
+  "TRN",
   "DATE",
   "DUE DATE",
   "SUBTOTAL",
@@ -107,7 +109,7 @@ export function VendorBillsReportTab() {
       }
 
       if (dateBounds.startDate || dateBounds.endDate) {
-        const rawDate = b.billDate || b.createdAt;
+        const rawDate = b.date || b.billDate || b.createdAt;
         const bDate = parseReportDate(rawDate);
         if (!bDate) return false;
         if (dateBounds.startDate) {
@@ -125,9 +127,10 @@ export function VendorBillsReportTab() {
       if (search.trim()) {
         const q = search.toLowerCase();
         const bNo = (b.billNumber || "").toLowerCase();
+        const supNo = (b.supplierInvoiceNumber || "").toLowerCase();
         const vName = (b.vendorName || "").toLowerCase();
         const notes = (b.notes || "").toLowerCase();
-        if (!bNo.includes(q) && !vName.includes(q) && !notes.includes(q)) {
+        if (!bNo.includes(q) && !supNo.includes(q) && !vName.includes(q) && !notes.includes(q)) {
           return false;
         }
       }
@@ -138,11 +141,13 @@ export function VendorBillsReportTab() {
 
   const stats = useMemo(() => {
     let totalAmount = 0;
+    let totalVat = 0;
     let totalPaid = 0;
     let totalBalance = 0;
 
     for (const b of filteredBills) {
       totalAmount += Number(b.totalAmount || 0);
+      totalVat += Number(b.vatAmount || 0);
       totalPaid += Number(b.paidAmount || 0);
       totalBalance += Number(b.balance || 0);
     }
@@ -150,6 +155,7 @@ export function VendorBillsReportTab() {
     return {
       totalBills: filteredBills.length,
       totalAmount,
+      totalVat,
       totalPaid,
       totalBalance,
       isConserved: Math.abs(totalAmount - (totalPaid + totalBalance)) < 0.05,
@@ -163,11 +169,13 @@ export function VendorBillsReportTab() {
 
   const totalPages = Math.max(1, Math.ceil(filteredBills.length / pageSize));
 
-  const exportExcel = (selectedColumns?: string[]) => {
-    const rows = filteredBills.map((b: any) => ({
+  const mapExportRows = () =>
+    filteredBills.map((b: any) => ({
       "BILL NO": b.billNumber,
+      "SUPPLIER INV #": b.supplierInvoiceNumber || "—",
       "AWARDING BODY": b.vendorName || "N/A",
-      "DATE": formatReportDate(b.billDate),
+      "TRN": b.vendorTRN || "—",
+      "DATE": formatReportDate(b.date || b.billDate),
       "DUE DATE": formatReportDate(b.dueDate),
       "SUBTOTAL": Number(b.subtotal || 0),
       "VAT": Number(b.vatAmount || 0),
@@ -177,6 +185,7 @@ export function VendorBillsReportTab() {
       "STATUS": (b.status || "").toUpperCase(),
     }));
 
+  const exportExcel = (selectedColumns?: string[]) => {
     const columnsToExport =
       selectedColumns && selectedColumns.length > 0
         ? selectedColumns
@@ -184,7 +193,7 @@ export function VendorBillsReportTab() {
 
     exportCustomReportToExcel(
       "Vendor Bills Report",
-      rows,
+      mapExportRows(),
       columnsToExport,
       "Vendor_Bills_Report"
     );
@@ -196,20 +205,7 @@ export function VendorBillsReportTab() {
         ? selectedColumns
         : VENDOR_BILLS_COLUMNS;
 
-    const rows = filteredBills.map((b: any) => ({
-      "BILL NO": b.billNumber,
-      "AWARDING BODY": b.vendorName || "N/A",
-      "DATE": formatReportDate(b.billDate),
-      "DUE DATE": formatReportDate(b.dueDate),
-      "SUBTOTAL": Number(b.subtotal || 0),
-      "VAT": Number(b.vatAmount || 0),
-      "TOTAL (AED)": Number(b.totalAmount || 0),
-      "PAID (AED)": Number(b.paidAmount || 0),
-      "BALANCE": Number(b.balance || 0),
-      "STATUS": (b.status || "").toUpperCase(),
-    }));
-
-    exportGenericReportToCsv(columnsToExport, rows, "Vendor_Bills_Report");
+    exportGenericReportToCsv(columnsToExport, mapExportRows(), "Vendor_Bills_Report");
   };
 
   return (
@@ -321,7 +317,7 @@ export function VendorBillsReportTab() {
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Bill #, vendor..."
+                placeholder="Bill #, supplier inv #, vendor..."
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                 className="h-9 pl-8 pr-7 text-xs bg-background shadow-2xs"
@@ -402,7 +398,9 @@ export function VendorBillsReportTab() {
               <span className="text-foreground">{DIRHAM_SYMBOL}</span>
               {stats.totalAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Total payable for certificates</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Includes Input VAT: {DIRHAM_SYMBOL} {stats.totalVat.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
           </div>
         </Card>
 
@@ -480,8 +478,9 @@ export function VendorBillsReportTab() {
             <TableHeader className="bg-slate-900 dark:bg-slate-950 text-white">
               <TableRow className="hover:bg-slate-900 border-slate-800">
                 <TableHead className="text-white text-[11px] font-semibold uppercase py-3 w-12">#</TableHead>
-                <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[130px]">BILL NO</TableHead>
-                <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[180px]">AWARDING BODY</TableHead>
+                <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[115px]">BILL NO</TableHead>
+                <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[145px]">SUPPLIER INV #</TableHead>
+                <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[170px]">AWARDING BODY</TableHead>
                 <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[100px]">DATE</TableHead>
                 <TableHead className="text-white text-[11px] font-semibold uppercase min-w-[100px]">DUE DATE</TableHead>
                 <TableHead className="text-white text-[11px] font-semibold uppercase text-right min-w-[110px]">SUBTOTAL</TableHead>
@@ -495,7 +494,7 @@ export function VendorBillsReportTab() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={11} className="h-48 text-center text-muted-foreground text-sm">
+                  <TableCell colSpan={12} className="h-48 text-center text-muted-foreground text-sm">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="w-6 h-6 animate-spin text-primary" />
                       <span>Loading vendor bills...</span>
@@ -504,7 +503,7 @@ export function VendorBillsReportTab() {
                 </TableRow>
               ) : paginatedRows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={11} className="h-48 text-center text-muted-foreground text-sm">
+                  <TableCell colSpan={12} className="h-48 text-center text-muted-foreground text-sm">
                     No vendor bills found matching your selected filters.
                   </TableCell>
                 </TableRow>
@@ -517,9 +516,10 @@ export function VendorBillsReportTab() {
                     <TableRow key={b.id} className="hover:bg-muted/40 transition-colors text-xs border-border/50">
                       <TableCell className="font-mono text-muted-foreground py-2.5">{rowNum}</TableCell>
                       <TableCell className="font-semibold text-foreground font-mono">{b.billNumber}</TableCell>
+                      <TableCell className="font-mono text-primary font-medium">{b.supplierInvoiceNumber || "—"}</TableCell>
                       <TableCell className="font-medium text-foreground">{b.vendorName || "N/A"}</TableCell>
                       <TableCell className="text-muted-foreground whitespace-nowrap">
-                        {formatReportDate(b.billDate)}
+                        {formatReportDate(b.date || b.billDate)}
                       </TableCell>
                       <TableCell className="text-muted-foreground whitespace-nowrap">
                         {formatReportDate(b.dueDate)}

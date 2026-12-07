@@ -117,6 +117,11 @@ export function VendorBillCard({
               <p className="font-mono font-bold text-primary text-sm tracking-tight truncate">
                 {bill.billNumber}
               </p>
+              {bill.supplierInvoiceNumber && (
+                <p className="font-mono font-semibold text-foreground text-[11px] truncate" title={`Supplier Inv #: ${bill.supplierInvoiceNumber}`}>
+                  Inv: {bill.supplierInvoiceNumber}
+                </p>
+              )}
               <p className="text-[11px] text-muted-foreground">
                 {bill.lineItems?.length || 0} certificate item{(bill.lineItems?.length || 0) === 1 ? "" : "s"}
               </p>
