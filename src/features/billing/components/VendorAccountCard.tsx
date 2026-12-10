@@ -23,6 +23,8 @@ export function VendorAccountCard({
   const total = Number(vendor.totalIncurred) || 0;
   const paid = Number(vendor.totalPaid) || 0;
   const pending = Number(vendor.pendingAmount) || 0;
+  const billedBalance = Number(vendor.billedBalance) || 0;
+  const unbilledAmount = Number(vendor.unbilledAmount) || 0;
 
   const pctPaid = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
 
@@ -89,21 +91,21 @@ export function VendorAccountCard({
           {getStatusBadge()}
         </div>
 
-        {/* 2. Key Metrics Grid */}
+        {/* 2. Key Metrics Grid: Billed Due vs Paid (Non-Billed shown separately below) */}
         <div className="mt-3 grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-muted/20 border border-border/50 text-xs">
           <div>
             <span className="text-[10px] text-muted-foreground font-medium block">
-              Pending to Pay
+              Billed Due
             </span>
             <span
               className={cn(
                 "font-mono font-bold text-sm block mt-0.5",
-                pending > 0.01
+                billedBalance > 0.01
                   ? "text-amber-600 dark:text-amber-400"
                   : "text-muted-foreground"
               )}
             >
-              {formatAED(pending)}
+              {formatAED(billedBalance)}
             </span>
           </div>
 
@@ -115,6 +117,23 @@ export function VendorAccountCard({
               {formatAED(paid)}
             </span>
           </div>
+        </div>
+
+        {/* Non-Billed Training / Certificates Amount (Separate from Billed Due) */}
+        <div className="mt-2 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-sky-500/[0.06] dark:bg-sky-950/20 border border-sky-500/20 text-[11px]">
+          <span className="text-muted-foreground font-medium">
+            Non-Billed ({vendor.unbilledCount} cert{vendor.unbilledCount !== 1 ? "s" : ""})
+          </span>
+          <span
+            className={cn(
+              "font-mono font-bold",
+              unbilledAmount > 0.01
+                ? "text-sky-600 dark:text-sky-400"
+                : "text-muted-foreground"
+            )}
+          >
+            {formatAED(unbilledAmount)}
+          </span>
         </div>
 
         {/* 3. Settlement Progress Bar */}
@@ -141,11 +160,13 @@ export function VendorAccountCard({
         {/* 4. Subtext breakdown */}
         <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
           <span>
-            {vendor.unbilledCount} unbilled cert{vendor.unbilledCount !== 1 ? "s" : ""}
-          </span>
-          <span>
             {vendor.billedCount} bill{vendor.billedCount !== 1 ? "s" : ""} recorded
           </span>
+          {pending > 0.01 && (
+            <span className="font-mono">
+              Combined Due: {formatAED(pending)}
+            </span>
+          )}
         </div>
       </div>
 

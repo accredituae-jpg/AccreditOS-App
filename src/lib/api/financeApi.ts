@@ -388,6 +388,7 @@ export async function apiPayVendor(data: {
   supplierInvoiceNumber?: string;
   date?: string;
   certificateIds?: string[];
+  billIds?: string[];
   amount: number;
   paymentDate: string;
   paymentMethod: "BANK_TRANSFER" | "CHEQUE" | "CASH";

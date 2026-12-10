@@ -43,6 +43,7 @@ export function PayVendorAccountDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
+  const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState("");
   const [billDate, setBillDate] = useState<Date>(new Date());
   const [paymentAmount, setPaymentAmount] = useState<string>("");
@@ -53,11 +54,21 @@ export function PayVendorAccountDialog({
   const [notes, setNotes] = useState("");
   const [isVatEnabled, setIsVatEnabled] = useState(true);
 
+  const openBills = useMemo(() => {
+    return (vendor?.bills || []).filter(
+      (b) => Number(b.balance || 0) > 0.001 && b.status !== "CANCELLED"
+    );
+  }, [vendor]);
+
   useEffect(() => {
     if (vendor && open) {
       const certs = vendor.unbilledCertificates || [];
-      const allIds = certs.map((c) => c.id);
-      setSelectedCertIds(allIds);
+      setSelectedCertIds(certs.map((c) => c.id));
+
+      const openBillList = (vendor.bills || []).filter(
+        (b) => Number(b.balance || 0) > 0.001 && b.status !== "CANCELLED"
+      );
+      setSelectedBillIds(openBillList.map((b) => b.id));
 
       const vatRegistered = vendor.isVatRegistered !== false;
       setIsVatEnabled(vatRegistered);
@@ -65,7 +76,8 @@ export function PayVendorAccountDialog({
       const rawVat = Number(vendor.vatPercent) || 5;
       const vatPct = vatRegistered ? (rawVat > 0 ? rawVat : 5) : 0;
       const sub = certs.reduce((sum, c) => sum + Number(c.fee || 0), 0);
-      const totalObligation = (sub + sub * (vatPct / 100)) + Number(vendor.billedBalance || 0);
+      const billsTotal = openBillList.reduce((sum, b) => sum + Number(b.balance || 0), 0);
+      const totalObligation = (sub + sub * (vatPct / 100)) + billsTotal;
 
       // Default amount to full pending balance or empty
       setPaymentAmount(totalObligation > 0 ? totalObligation.toFixed(2) : "");
@@ -97,8 +109,18 @@ export function PayVendorAccountDialog({
   }, [isVatEnabled, selectedCertSubtotal, vatPct]);
 
   const selectedCertsTotal = selectedCertSubtotal + selectedCertVat;
-  const existingBilledBalance = Number(vendor?.billedBalance || 0);
-  const totalPayableScope = selectedCertsTotal + existingBilledBalance;
+  const selectedBillsBalance = useMemo(() => {
+    return openBills
+      .filter((b) => selectedBillIds.includes(b.id))
+      .reduce((sum, b) => sum + Number(b.balance || 0), 0);
+  }, [openBills, selectedBillIds]);
+  const totalPayableScope = selectedCertsTotal + selectedBillsBalance;
+
+  // Keep paymentAmount synced automatically when toggling open bills, unbilled certs, or VAT
+  useEffect(() => {
+    if (!open || !vendor) return;
+    setPaymentAmount(totalPayableScope > 0 ? totalPayableScope.toFixed(2) : "");
+  }, [open, vendor, totalPayableScope]);
 
   const payAmtNum = parseFloat(paymentAmount) || 0;
   const remainingAfterPayment = Math.max(0, totalPayableScope - payAmtNum);
@@ -108,6 +130,14 @@ export function PayVendorAccountDialog({
       setSelectedCertIds([]);
     } else {
       setSelectedCertIds(certs.map((c) => c.id));
+    }
+  };
+
+  const toggleSelectAllBills = () => {
+    if (selectedBillIds.length === openBills.length) {
+      setSelectedBillIds([]);
+    } else {
+      setSelectedBillIds(openBills.map((b) => b.id));
     }
   };
 
@@ -142,6 +172,7 @@ export function PayVendorAccountDialog({
         supplierInvoiceNumber: selectedCertIds.length > 0 ? supplierInvoiceNumber.trim() || undefined : undefined,
         date: selectedCertIds.length > 0 && billDate ? formatYMD(billDate) : undefined,
         certificateIds: selectedCertIds,
+        billIds: selectedBillIds,
         amount: payAmtNum,
         paymentDate: formatYMD(paymentDate),
         paymentMethod,
@@ -190,8 +221,16 @@ export function PayVendorAccountDialog({
       {/* 1. Vendor Account Overview Strip */}
       <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-muted/20 border border-border/60 text-xs">
         <div>
-          <span className="text-[10px] text-muted-foreground uppercase font-semibold">Total Incurred</span>
-          <p className="font-mono font-bold text-foreground text-sm">{formatAED(vendor.totalIncurred)}</p>
+          <span className="text-[10px] text-muted-foreground uppercase font-semibold">Billed Due</span>
+          <p className="font-mono font-bold text-amber-600 dark:text-amber-400 text-sm">
+            {formatAED(vendor.billedBalance)}
+          </p>
+        </div>
+        <div>
+          <span className="text-[10px] text-muted-foreground uppercase font-semibold">Non-Billed</span>
+          <p className="font-mono font-bold text-sky-600 dark:text-sky-400 text-sm">
+            {formatAED(vendor.unbilledAmount)}
+          </p>
         </div>
         <div>
           <span className="text-[10px] text-muted-foreground uppercase font-semibold">Paid To Date</span>
@@ -199,13 +238,81 @@ export function PayVendorAccountDialog({
             {formatAED(vendor.totalPaid)}
           </p>
         </div>
-        <div>
-          <span className="text-[10px] text-muted-foreground uppercase font-semibold">Pending To Pay</span>
-          <p className="font-mono font-bold text-amber-600 dark:text-amber-400 text-sm">
-            {formatAED(vendor.pendingAmount)}
-          </p>
-        </div>
       </div>
+
+      {/* 1b. Open Billed Invoices Checklist */}
+      {openBills.length > 0 && (
+        <div className="border border-border rounded-xl p-3.5 bg-card space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-foreground">
+                Open Billed Invoices ({selectedBillIds.length}/{openBills.length})
+              </span>
+              {selectedBillsBalance > 0 && (
+                <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 font-bold">
+                  Due: {formatAED(selectedBillsBalance)}
+                </span>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={toggleSelectAllBills}
+              className="h-7 text-[11px] px-2 gap-1 text-primary hover:bg-primary/10"
+            >
+              {selectedBillIds.length === openBills.length ? (
+                <>
+                  <Square className="w-3.5 h-3.5" /> Deselect All
+                </>
+              ) : (
+                <>
+                  <CheckSquare className="w-3.5 h-3.5" /> Select All
+                </>
+              )}
+            </Button>
+          </div>
+          <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+            {openBills.map((b) => {
+              const isChecked = selectedBillIds.includes(b.id);
+              return (
+                <div
+                  key={b.id}
+                  className="flex items-center justify-between p-2 rounded-lg bg-muted/20 border border-border/40 hover:border-primary/30 transition-all text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      id={`pay-bill-${b.id}`}
+                      checked={isChecked}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedBillIds((prev) => [...prev, b.id]);
+                        } else {
+                          setSelectedBillIds((prev) => prev.filter((id) => id !== b.id));
+                        }
+                      }}
+                      className="rounded border-input text-primary focus:ring-primary h-4 w-4"
+                    />
+                    <Label htmlFor={`pay-bill-${b.id}`} className="cursor-pointer font-medium flex flex-col">
+                      <span className="text-foreground font-semibold font-mono">
+                        {b.billNumber}
+                        {b.supplierInvoiceNumber ? ` (Inv: ${b.supplierInvoiceNumber})` : ""}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        Bill Date: {b.date} • Total: {formatAED(b.totalAmount)}
+                      </span>
+                    </Label>
+                  </div>
+                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                    {formatAED(b.balance)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 2. Candidate Certificates Checklist */}
       <div className="border border-border rounded-xl p-3.5 bg-card space-y-2.5">
