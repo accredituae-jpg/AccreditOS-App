@@ -1,14 +1,13 @@
 import React, { useState, useMemo } from "react";
 import { TabsContent } from "@/components/ui/tabs";
-import { Building2, Plus, DollarSign, Wallet, AlertCircle, FileText, Receipt, CheckCircle2, Clock } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Building2, FileText, CheckCircle2, Clock } from "lucide-react";
 import { CustomPagination } from "@/components/ui/custom-pagination";
 import { VendorBillTable } from "./VendorBillTable";
 import { VendorBillCard } from "./VendorBillCard";
 import { VendorAccountCard } from "./VendorAccountCard";
 import { VendorAccountHistoryDialog } from "../dialogs/VendorAccountHistoryDialog";
-import type { VendorBill } from "../types/billing.types";
+import { VendorPaymentReceiptDialog } from "../dialogs/VendorPaymentReceiptDialog";
+import type { VendorBill, VendorPayment } from "../types/billing.types";
 import type {
   VendorSummaryItem,
   VendorSummariesResponse,
@@ -19,7 +18,7 @@ interface VendorBillsTabProps {
   bills: VendorBill[];
   vendorsSummary?: VendorSummariesResponse | null;
   loadingVendors?: boolean;
-  onPayVendorAccount?: (vendor: VendorSummaryItem) => void;
+  onCreateVendorReceipt?: (vendor: VendorSummaryItem) => void;
   view?: "list" | "grid";
   loading?: boolean;
   pagination?: {
@@ -27,7 +26,7 @@ interface VendorBillsTabProps {
     totalPages: number;
     onPageChange: (page: number) => void;
   };
-  onAddClick: () => void;
+  onAddClick: (vendorId?: string) => void;
   onEditBillClick?: (bill: VendorBill) => void;
   onEditVendorClick?: (vendorId: string, vendorName: string) => void;
   onRecordPaymentClick: (bill: VendorBill) => void;
@@ -40,7 +39,7 @@ export function VendorBillsTab({
   bills,
   vendorsSummary,
   loadingVendors = false,
-  onPayVendorAccount,
+  onCreateVendorReceipt,
   view = "list",
   loading = false,
   pagination,
@@ -52,9 +51,13 @@ export function VendorBillsTab({
   onDeleteBillClick,
   onViewBillClick,
 }: VendorBillsTabProps) {
-  // Sub-tabs: "accounts" (Vendor Accounts & Stamp Fees) vs "bills" (Official Vendor Bills AP)
+  // Sub-tabs: "accounts" vs "bills" (all receipts live under the main Receipts tab)
   const [subTab, setSubTab] = useState<"accounts" | "bills">("accounts");
   const [historyVendor, setHistoryVendor] = useState<VendorSummaryItem | null>(null);
+  const [selectedVoucher, setSelectedVoucher] = useState<{
+    payment: VendorPayment;
+    bill: VendorBill;
+  } | null>(null);
 
   const actions = {
     onView: onViewBillClick,
@@ -68,7 +71,7 @@ export function VendorBillsTab({
   const rawVendors = vendorsSummary?.vendors || [];
   const totals = vendorsSummary?.totals;
 
-  // Sort vendors so pending liabilities (like Arbrit and Tatweer) always appear first!
+  // Sort vendors so pending liabilities always appear first
   const vendors = useMemo(() => {
     return [...rawVendors].sort((a, b) => {
       const aPending = Number(a.pendingAmount || 0);
@@ -196,7 +199,7 @@ export function VendorBillsTab({
                 Vendor Accounts & Stamp Fee Liabilities
               </h3>
               <p className="text-xs text-muted-foreground">
-                Consolidated stamp fees per Awarding Body. Pending balances shown first. Click "Pay Vendor" or view issued receipts.
+                Add supplier invoices as Vendor Bills first, then record payments via Vendor Receipts.
               </p>
             </div>
           </div>
@@ -229,10 +232,10 @@ export function VendorBillsTab({
                 <VendorAccountCard
                   key={v.id}
                   vendor={v}
-                  onPayVendor={(vendor) => onPayVendorAccount?.(vendor)}
+                  onCreateReceipt={(vendor) => onCreateVendorReceipt?.(vendor)}
                   onViewHistory={(vendor) => setHistoryVendor(vendor)}
                   onViewLatestBill={onViewBillClick}
-                  onCreateBill={() => onAddClick()}
+                  onCreateBill={(vendor) => onAddClick(vendor.id)}
                 />
               ))}
             </div>
@@ -282,7 +285,7 @@ export function VendorBillsTab({
                   No Vendor Bills Recorded Yet
                 </p>
                 <p className="text-xs text-muted-foreground/70 mt-1 max-w-md mx-auto">
-                  Use "Pay Vendor" on the Vendor Accounts tab to bundle candidate certificates and record partial or full payments.
+                  Click &quot;Create Vendor Bill&quot; to enter an invoice received from an Awarding Body, then pay it under Receipts → Vendor Receipts.
                 </p>
               </div>
             </div>
@@ -318,8 +321,16 @@ export function VendorBillsTab({
         vendor={historyVendor}
         open={Boolean(historyVendor)}
         onOpenChange={(open) => !open && setHistoryVendor(null)}
-        onPayVendor={onPayVendorAccount}
+        onPayVendor={onCreateVendorReceipt}
         onViewSingleBill={onViewBillClick}
+        onViewVoucher={(payment, bill) => setSelectedVoucher({ payment, bill })}
+      />
+
+      {/* Vendor Payment Voucher Preview & PDF Dialog */}
+      <VendorPaymentReceiptDialog
+        payment={selectedVoucher?.payment || null}
+        bill={selectedVoucher?.bill || null}
+        onClose={() => setSelectedVoucher(null)}
       />
     </TabsContent>
   );

@@ -244,6 +244,7 @@ export function useFinancialReport() {
     pageSize,
     setPageSize,
     dateBounds,
+    rawInvoices,
     totalPages,
     totalCount: filteredInvoices.length,
     paginatedInvoices,

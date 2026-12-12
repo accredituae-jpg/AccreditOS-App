@@ -79,6 +79,9 @@ export function useInvoiceWizardForm({
   const [discountType, setDiscountType] = useState<"percentage" | "amount">("percentage");
   const [discountValue, setDiscountValue] = useState<string>("");
   const [groupingMode, setGroupingMode] = useState<InvoiceItemGrouping>("itemized");
+  const [lineOverrides, setLineOverrides] = useState<
+    Record<number, { unitPrice: number; lineSubtotal: number; lineVat: number; lineTotal: number }>
+  >({});
 
   // Next Invoice Number Query
   const { data: nextNumData } = useQuery({
@@ -173,6 +176,7 @@ export function useInvoiceWizardForm({
     setDiscountType("percentage");
     setDiscountValue("");
     setGroupingMode("itemized");
+    setLineOverrides({});
   }, []);
 
   // Reset when dialog opens
@@ -471,8 +475,13 @@ export function useInvoiceWizardForm({
     setCourseRates((prev) => ({ ...prev, [key]: sanitized }));
   }, []);
 
-  // Calculations Engine
-  const calculations = useMemo(() => {
+  // Clear manual line overrides when underlying items, pricing, taxMode, or discount change
+  useEffect(() => {
+    setLineOverrides({});
+  }, [selectedCertIds, courseRates, manualLineItems, taxMode, discountType, discountValue]);
+
+  // Auto Calculations Engine
+  const autoCalculations = useMemo(() => {
     return calculateInvoice({
       isTrainingOrInspection: isTrainingType,
       selectedItems,
@@ -491,6 +500,123 @@ export function useInvoiceWizardForm({
     discountType,
     discountValue,
   ]);
+
+  const hasManualLineOverrides = Object.keys(lineOverrides).length > 0;
+
+  const updateLineItemOverride = useCallback(
+    (index: number, field: "unitPrice" | "lineVat" | "lineTotal", rawValue: number) => {
+      const safeVal = Math.max(0, Number.isFinite(rawValue) ? rawValue : 0);
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+
+      setLineOverrides((prev) => {
+        const base = prev[index]
+          ? { ...prev[index], ...(autoCalculations.lineItems[index] ? { quantity: autoCalculations.lineItems[index].quantity, discount: autoCalculations.lineItems[index].discount, vatPercent: autoCalculations.lineItems[index].vatPercent } : { quantity: 1, discount: 0, vatPercent: 5 }) }
+          : autoCalculations.lineItems[index];
+        if (!base) return prev;
+
+        const qty = base.quantity || 1;
+        const lineDisc = base.discount || 0;
+        const vatPct = base.vatPercent ?? 5;
+        const globalDisc = autoCalculations.discount || 0;
+        const totalSubAfterLine = Math.max(0, autoCalculations.subtotal - autoCalculations.lineItems.reduce((s, li) => s + (li.discount || 0), 0));
+
+        let nextUnitPrice = base.unitPrice;
+        let nextLineSubtotal = base.lineSubtotal;
+        let nextLineVat = base.lineVat;
+        let nextLineTotal = base.lineTotal;
+
+        if (field === "unitPrice") {
+          nextUnitPrice = round2(safeVal);
+          nextLineSubtotal = round2(qty * nextUnitPrice);
+          let lineBase = Math.max(0, nextLineSubtotal - lineDisc);
+          if (globalDisc > 0 && totalSubAfterLine > 0) {
+            lineBase = Math.max(0, lineBase - (globalDisc * lineBase) / totalSubAfterLine);
+          }
+          nextLineVat = round2(lineBase * (vatPct / 100));
+          nextLineTotal = round2(lineBase + nextLineVat);
+        } else if (field === "lineVat") {
+          nextLineVat = round2(safeVal);
+          let lineBase = Math.max(0, nextLineSubtotal - lineDisc);
+          if (globalDisc > 0 && totalSubAfterLine > 0) {
+            lineBase = Math.max(0, lineBase - (globalDisc * lineBase) / totalSubAfterLine);
+          }
+          nextLineTotal = round2(lineBase + nextLineVat);
+        } else if (field === "lineTotal") {
+          nextLineTotal = round2(safeVal);
+          const diff = Math.abs(nextLineTotal - base.lineTotal);
+          if (diff <= 0.05 && nextLineTotal >= Math.max(0, nextLineSubtotal - lineDisc) && globalDisc === 0) {
+            // Small rounding adjustment: adjust VAT cleanly while keeping unitPrice intact
+            nextLineVat = round2(nextLineTotal - Math.max(0, nextLineSubtotal - lineDisc));
+          } else {
+            const divisor = 1 + vatPct / 100;
+            const targetBase = round2(nextLineTotal / divisor);
+            nextUnitPrice = round2((targetBase + lineDisc) / qty);
+            nextLineSubtotal = round2(qty * nextUnitPrice);
+            nextLineVat = round2(nextLineTotal - Math.max(0, nextLineSubtotal - lineDisc));
+            if (nextLineVat < 0) nextLineVat = 0;
+          }
+        }
+
+        return {
+          ...prev,
+          [index]: {
+            unitPrice: nextUnitPrice,
+            lineSubtotal: nextLineSubtotal,
+            lineVat: nextLineVat,
+            lineTotal: nextLineTotal,
+          },
+        };
+      });
+    },
+    [autoCalculations],
+  );
+
+  const resetLineItemOverrides = useCallback(() => {
+    setLineOverrides({});
+  }, []);
+
+  const calculations = useMemo(() => {
+    if (!hasManualLineOverrides) return autoCalculations;
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const mergedLineItems = autoCalculations.lineItems.map((li, idx) => {
+      const ov = lineOverrides[idx];
+      if (!ov) return li;
+      return {
+        ...li,
+        unitPrice: ov.unitPrice,
+        lineSubtotal: ov.lineSubtotal,
+        lineVat: ov.lineVat,
+        lineTotal: ov.lineTotal,
+      };
+    });
+
+    const subtotal = round2(mergedLineItems.reduce((sum, li) => sum + li.lineSubtotal, 0));
+    const lineDiscounts = round2(mergedLineItems.reduce((sum, li) => sum + (li.discount || 0), 0));
+    let globalDisc = autoCalculations.discount || 0;
+    if (discountValue !== undefined && discountValue !== "") {
+      const parsedVal = parseFloat(discountValue) || 0;
+      if (discountType === "percentage") {
+        const pct = Math.min(100, Math.max(0, parsedVal));
+        globalDisc = round2((subtotal * pct) / 100);
+      } else {
+        globalDisc = Math.min(subtotal, Math.max(0, parsedVal));
+      }
+    }
+    const taxableAmount = round2(Math.max(0, subtotal - lineDiscounts - globalDisc));
+    const vatAmount = round2(mergedLineItems.reduce((sum, li) => sum + li.lineVat, 0));
+    const total = round2(taxableAmount + vatAmount);
+
+    return {
+      ...autoCalculations,
+      lineItems: mergedLineItems,
+      subtotal,
+      discount: round2(globalDisc),
+      taxableAmount,
+      vatAmount,
+      total,
+    };
+  }, [autoCalculations, hasManualLineOverrides, lineOverrides, discountType, discountValue]);
 
   // Helper to sync updated rates back to client profile if option is enabled
   const syncRatesToClient = useCallback(async () => {
@@ -621,7 +747,7 @@ export function useInvoiceWizardForm({
       notes: finalNotes,
       terms: "Due Upon Receipt",
       status: "draft" as const,
-      taxMode,
+      taxMode: hasManualLineOverrides ? ("manual" as const) : taxMode,
       selectedCertificateIds: selectedCertIds
         .filter((id) => id.startsWith("cert-"))
         .map((id) => id.substring(5)),
@@ -639,6 +765,7 @@ export function useInvoiceWizardForm({
       description,
       notes,
       taxMode,
+      hasManualLineOverrides,
       groupingMode,
       selectedCertIds,
     ],
@@ -695,6 +822,9 @@ export function useInvoiceWizardForm({
     groupingMode,
     setGroupingMode,
     calculations,
+    hasManualLineOverrides,
+    updateLineItemOverride,
+    resetLineItemOverrides,
     isTrainingType,
     serviceTypeParam,
     canProceedToStep2,

@@ -22,6 +22,7 @@ interface AddVendorBillDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
+  preselectedVendorId?: string;
 }
 
 const formatLocalYMD = (d: Date): string => {
@@ -35,6 +36,7 @@ export function AddVendorBillDialog({
   open,
   onOpenChange,
   onSuccess,
+  preselectedVendorId,
 }: AddVendorBillDialogProps) {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -55,9 +57,12 @@ export function AddVendorBillDialog({
   useEffect(() => {
     if (open) {
       apiGetAwardingBodies().then((bodies) => {
-        setAwardingBodies(bodies.filter((b) => b.isActive));
-        if (bodies.length > 0) {
-          setSelectedBodyId(bodies[0].id);
+        const active = bodies.filter((b) => b.isActive);
+        setAwardingBodies(active);
+        if (preselectedVendorId && active.some((b) => b.id === preselectedVendorId)) {
+          setSelectedBodyId(preselectedVendorId);
+        } else if (active.length > 0) {
+          setSelectedBodyId(active[0].id);
         }
       });
       setSupplierInvoiceNumber("");
@@ -68,7 +73,7 @@ export function AddVendorBillDialog({
       defaultDue.setDate(defaultDue.getDate() + 30);
       setDueDate(defaultDue);
     }
-  }, [open]);
+  }, [open, preselectedVendorId]);
 
   // Synchronize VAT toggle default when selected Awarding Body changes
   useEffect(() => {

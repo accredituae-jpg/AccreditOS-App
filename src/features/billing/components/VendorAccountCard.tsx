@@ -7,7 +7,8 @@ import type { VendorSummaryItem } from "@/lib/api/financeApi";
 
 interface VendorAccountCardProps {
   vendor: VendorSummaryItem;
-  onPayVendor: (vendor: VendorSummaryItem) => void;
+  onCreateReceipt?: (vendor: VendorSummaryItem) => void;
+  onPayVendor?: (vendor: VendorSummaryItem) => void;
   onViewHistory?: (vendor: VendorSummaryItem) => void;
   onViewLatestBill?: (bill: any) => void;
   onCreateBill?: (vendor: VendorSummaryItem) => void;
@@ -15,6 +16,7 @@ interface VendorAccountCardProps {
 
 export function VendorAccountCard({
   vendor,
+  onCreateReceipt,
   onPayVendor,
   onViewHistory,
   onViewLatestBill,
@@ -172,20 +174,46 @@ export function VendorAccountCard({
 
       {/* 5. Actions Footer */}
       <div className="pt-2 border-t border-border/60 flex items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => onPayVendor(vendor)}
-          className={cn(
-            "flex-1 h-8 text-xs font-semibold gap-1.5 shadow-2xs",
-            pending > 0.01
-              ? "bg-primary text-primary-foreground hover:bg-primary/90"
-              : "bg-muted text-foreground hover:bg-muted/80"
-          )}
-        >
-          <DollarSign className="w-3.5 h-3.5" />
-          <span>Pay Vendor</span>
-        </Button>
+        {billedBalance > 0.01 && (onCreateReceipt || onPayVendor) ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => (onCreateReceipt ? onCreateReceipt(vendor) : onPayVendor?.(vendor))}
+            className="flex-1 h-8 text-xs font-semibold gap-1.5 shadow-2xs bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Create Receipt</span>
+          </Button>
+        ) : onCreateBill ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => onCreateBill(vendor)}
+            className={cn(
+              "flex-1 h-8 text-xs font-semibold gap-1.5 shadow-2xs",
+              unbilledAmount > 0.01
+                ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                : "bg-muted text-foreground hover:bg-muted/80"
+            )}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Create Bill</span>
+          </Button>
+        ) : null}
+
+        {billedBalance > 0.01 && onCreateBill && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onCreateBill(vendor)}
+            className="h-8 text-[11px] px-2.5 gap-1 text-muted-foreground hover:text-foreground"
+            title="Add a new Vendor Bill from this supplier"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>+ Bill</span>
+          </Button>
+        )}
 
         {onViewHistory ? (
           <Button
@@ -194,10 +222,10 @@ export function VendorAccountCard({
             size="sm"
             onClick={() => onViewHistory(vendor)}
             className="h-8 text-[11px] px-2.5 gap-1.5 text-muted-foreground hover:text-foreground"
-            title="View statement, bills, and issued receipts"
+            title="View bills and issued receipts"
           >
             <Receipt className="w-3.5 h-3.5" />
-            <span>Receipts</span>
+            <span>History</span>
           </Button>
         ) : vendor.latestBill && onViewLatestBill ? (
           <Button

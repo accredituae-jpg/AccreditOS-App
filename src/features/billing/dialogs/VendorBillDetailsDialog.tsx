@@ -3,8 +3,9 @@ import { FormDialog } from "@/components/ui/form-dialog-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatAED } from "@/lib/utils";
-import { Building2, Calendar, CreditCard, FileCheck, CheckCircle2, Clock, Ban, ExternalLink, Trash2, Edit2, Loader2 } from "lucide-react";
-import type { VendorBill } from "../types/billing.types";
+import { Building2, Calendar, CreditCard, FileCheck, CheckCircle2, Clock, Ban, ExternalLink, Trash2, Edit2, Loader2, Printer } from "lucide-react";
+import type { VendorBill, VendorPayment } from "../types/billing.types";
+import { VendorPaymentReceiptDialog } from "./VendorPaymentReceiptDialog";
 import { extractUrlsAndCleanText } from "../utils/billing.utils";
 import { useConfirm } from "@/context/ConfirmContext";
 import { useToast } from "@/hooks/use-toast";
@@ -30,6 +31,7 @@ export function VendorBillDetailsDialog({
 }: VendorBillDetailsDialogProps) {
   const [currentBill, setCurrentBill] = useState<VendorBill | null>(bill);
   const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
+  const [selectedVoucherPayment, setSelectedVoucherPayment] = useState<VendorPayment | null>(null);
   const confirm = useConfirm();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -254,6 +256,15 @@ export function VendorBillDetailsDialog({
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{formatAED(p.amount)}</span>
                         <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedVoucherPayment(p)}
+                          className="h-6 px-2 text-[10px] gap-1 text-primary border-primary/30 hover:bg-primary/10"
+                          title="Print / Download Payment Voucher"
+                        >
+                          <Printer className="w-3 h-3" /> Voucher
+                        </Button>
+                        <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => handleDeletePayment(p.id, p.paymentNumber)}
@@ -330,7 +341,7 @@ export function VendorBillDetailsDialog({
                 }}
                 className="gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
               >
-                <CreditCard className="w-3.5 h-3.5" /> Record Payment
+                <CreditCard className="w-3.5 h-3.5" /> Create Receipt
               </Button>
             )}
             <Button variant="outline" onClick={onClose} className="text-xs">
@@ -339,6 +350,12 @@ export function VendorBillDetailsDialog({
           </div>
         </div>
       </div>
+
+      <VendorPaymentReceiptDialog
+        payment={selectedVoucherPayment}
+        bill={activeBill}
+        onClose={() => setSelectedVoucherPayment(null)}
+      />
     </FormDialog>
   );
 }

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
+  ExternalLink,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatAED, cn } from "@/lib/utils";
 import type { Expense, ExpensePaymentMethod } from "../types/billing.types";
-import { isExpenseEditable } from "../utils/billing.utils";
+import { extractUrlsAndCleanText, isExpenseEditable } from "../utils/billing.utils";
 
 interface ExpenseTableProps {
   expenses: Expense[];
@@ -94,6 +95,7 @@ export const ExpenseTable = memo(function ExpenseTable({ expenses, actions, perm
 
               const editCheck = isExpenseEditable(expense, permissions.isSuperAdmin);
               const allowEdit = permissions.canEdit && editCheck.canEdit;
+              const { urls: receiptUrls, cleanText } = extractUrlsAndCleanText(expense.description);
 
               const methodLabel =
                 expense.paymentMethod === "petty_cash"
@@ -130,9 +132,27 @@ export const ExpenseTable = memo(function ExpenseTable({ expenses, actions, perm
 
                   {/* Description Cell */}
                   <td className="py-3">
-                    <p className="text-muted-foreground text-xs max-w-[220px] truncate" title={expense.description}>
-                      {expense.description || "—"}
-                    </p>
+                    <div className="flex items-center gap-2 max-w-[260px]">
+                      <p
+                        className="text-muted-foreground text-xs truncate min-w-0"
+                        title={cleanText || expense.description}
+                      >
+                        {cleanText || (receiptUrls.length > 0 ? "Receipt attached" : "—")}
+                      </p>
+                      {receiptUrls.length > 0 && (
+                        <a
+                          href={receiptUrls[0]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-semibold border border-primary/20 transition-colors"
+                          title="Open Receipt Link"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5" />
+                          {receiptUrls.length > 1 ? `Receipt (${receiptUrls.length})` : "Receipt"}
+                        </a>
+                      )}
+                    </div>
                   </td>
 
                   {/* Paid By & Method */}
@@ -246,6 +266,20 @@ export const ExpenseTable = memo(function ExpenseTable({ expenses, actions, perm
                           align="end"
                           className="bg-popover shadow-lg border border-border min-w-[150px]"
                         >
+                          {receiptUrls.map((url, idx) => (
+                            <DropdownMenuItem key={url} asChild>
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cursor-pointer text-primary font-medium"
+                              >
+                                <ExternalLink className="w-4 h-4 mr-2" />
+                                {receiptUrls.length > 1 ? `Open Receipt #${idx + 1}` : "Open Receipt"}
+                              </a>
+                            </DropdownMenuItem>
+                          ))}
+                          {receiptUrls.length > 0 && <DropdownMenuSeparator />}
                           {isNotReturned && (actions.onRequestReturn || actions.onReturn) && permissions.canEdit && (
                             <>
                               <DropdownMenuItem

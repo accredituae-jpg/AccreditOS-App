@@ -33,7 +33,9 @@ import {
   Check,
   Copy,
   Info,
+  ExternalLink,
 } from "lucide-react";
+import { extractUrlsAndCleanText } from "@/features/billing/utils/billing.utils";
 import { TopUpPettyCashDialog } from "@/features/billing/dialogs/TopUpPettyCashDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1679,14 +1681,32 @@ export function TransactionsReportTab() {
                           >
                             {t.partyName}
                           </span>
-                          {t.description && (
-                            <span
-                              className="text-[10px] text-muted-foreground truncate block max-w-[200px]"
-                              title={t.description}
-                            >
-                              {t.description}
-                            </span>
-                          )}
+                          {t.description && (() => {
+                            const { urls, cleanText } = extractUrlsAndCleanText(t.description);
+                            return (
+                              <div className="flex items-center gap-1.5 max-w-[220px]">
+                                <span
+                                  className="text-[10px] text-muted-foreground truncate block min-w-0"
+                                  title={cleanText || t.description}
+                                >
+                                  {cleanText || (urls.length > 0 ? "Receipt attached" : "")}
+                                </span>
+                                {urls.length > 0 && (
+                                  <a
+                                    href={urls[0]}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline"
+                                    title="Open Attached Receipt"
+                                  >
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                    Receipt
+                                  </a>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </TableCell>
 
                         {/* 6. Account / Method */}
@@ -1812,9 +1832,27 @@ export function TransactionsReportTab() {
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-muted-foreground line-clamp-1">
-                      {t.description || t.category}
-                    </p>
+                    {(() => {
+                      const { urls, cleanText } = extractUrlsAndCleanText(t.description);
+                      return (
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] text-muted-foreground line-clamp-1 min-w-0">
+                            {cleanText || (urls.length > 0 ? "Receipt attached" : t.category)}
+                          </p>
+                          {urls.length > 0 && (
+                            <a
+                              href={urls[0]}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Receipt
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center justify-between pt-1.5 border-t border-border/50 text-[11px]">
@@ -2007,10 +2045,39 @@ export function TransactionsReportTab() {
                     <span className="text-[11px] font-semibold text-muted-foreground block">
                       Category & Description
                     </span>
-                    <p className="text-xs text-foreground bg-muted/15 p-2.5 rounded-lg border border-border/50 mt-1 leading-relaxed">
-                      {selectedTransaction.description ||
-                        selectedTransaction.category}
-                    </p>
+                    {(() => {
+                      const { urls, cleanText } = extractUrlsAndCleanText(
+                        selectedTransaction.description,
+                      );
+                      return (
+                        <div className="bg-muted/15 p-2.5 rounded-lg border border-border/50 mt-1 space-y-2">
+                          <p className="text-xs text-foreground leading-relaxed">
+                            {cleanText ||
+                              (urls.length > 0
+                                ? "Receipt / proof link attached"
+                                : selectedTransaction.category)}
+                          </p>
+                          {urls.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {urls.map((url, idx) => (
+                                <a
+                                  key={url}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold border border-primary/20 transition-colors"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  {urls.length > 1
+                                    ? `Open Receipt #${idx + 1}`
+                                    : "Open Receipt"}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

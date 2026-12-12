@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   ChevronDown,
   X,
+  Percent,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,13 +41,23 @@ import {
   DateRangePreset,
   getDateRangeBounds,
 } from "@/features/certificates/utils/dateRangeUtils";
-import { exportCustomReportToExcel } from "../../utils/exportReportExcel";
+import {
+  exportCustomReportToExcel,
+  exportVatReportToExcel,
+} from "../../utils/exportReportExcel";
 import { exportGenericReportToCsv } from "../../utils/exportReportCsv";
 import { formatReportDate, parseReportDate } from "../../utils/reportDateUtils";
 import {
   ExportColumnsDialog,
   ExportColumnItem,
 } from "../dialogs/ExportColumnsDialog";
+import { VatReportExportDialog } from "../dialogs/VatReportExportDialog";
+import {
+  VENDOR_VAT_COLUMNS,
+  VatReportDateBasis,
+  buildVendorVatReportDataset,
+  getDefaultVendorVatColumns,
+} from "../../utils/vatReportUtils";
 
 const VENDOR_BILLS_COLUMNS = [
   "BILL NO",
@@ -65,6 +76,9 @@ const VENDOR_BILLS_COLUMNS = [
 
 export function VendorBillsReportTab() {
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [vatDialogOpen, setVatDialogOpen] = useState(false);
+  const [vatDateBasis, setVatDateBasis] =
+    useState<VatReportDateBasis>("invoice_date");
   const [datePreset, setDatePreset] = useState<DateRangePreset>("this_month");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
@@ -168,6 +182,19 @@ export function VendorBillsReportTab() {
   }, [filteredBills, page, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredBills.length / pageSize));
+
+  const vatDataset = useMemo(
+    () =>
+      buildVendorVatReportDataset({
+        allBills: bills,
+        dateBounds,
+        dateBasis: vatDateBasis,
+        awardingBodyId,
+        statusFilter,
+        search,
+      }),
+    [bills, dateBounds, vatDateBasis, awardingBodyId, statusFilter, search]
+  );
 
   const mapExportRows = () =>
     filteredBills.map((b: any) => ({
@@ -448,7 +475,7 @@ export function VendorBillsReportTab() {
           </h4>
           <p className="text-xs text-muted-foreground mt-0.5">Awarding body fee obligations and payment records.</p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 flex-wrap">
           <Button
             variant="outline"
             size="sm"
@@ -458,6 +485,17 @@ export function VendorBillsReportTab() {
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setVatDialogOpen(true)}
+            disabled={bills.length === 0 || isLoading}
+            className="flex-1 sm:flex-initial h-8 px-3 text-xs border-primary/40 text-primary hover:bg-primary/10 font-semibold flex items-center justify-center gap-1.5"
+            title="Export UAE Input VAT Report (paid bills only)"
+          >
+            <Percent className="w-3.5 h-3.5" />
+            <span>VAT Report</span>
           </Button>
           <Button
             size="sm"
@@ -586,6 +624,37 @@ export function VendorBillsReportTab() {
             exportExcel(selectedKeys);
           } else {
             exportCsv(selectedKeys);
+          }
+        }}
+      />
+
+      {/* VAT REPORT EXPORT DIALOG */}
+      <VatReportExportDialog
+        open={vatDialogOpen}
+        onOpenChange={setVatDialogOpen}
+        title="Supplier VAT Report (Input VAT)"
+        periodLabel={dateBounds?.label || "All Time"}
+        allColumns={VENDOR_VAT_COLUMNS}
+        defaultColumns={getDefaultVendorVatColumns(vatDateBasis, vatDateBasis === "invoice_date")}
+        dateBasis={vatDateBasis}
+        onDateBasisChange={setVatDateBasis}
+        isInvoicedBasis={vatDateBasis === "invoice_date"}
+        dataset={vatDataset}
+        onExport={(selectedKeys, format) => {
+          if (format === "excel") {
+            exportVatReportToExcel({
+              sheetName: "Supplier VAT Report",
+              rows: vatDataset.rows,
+              selectedColumnKeys: selectedKeys,
+              filenamePrefix: "UAE_VAT_Supplier_Report",
+              monthlySummary: vatDataset.monthlySummary,
+            });
+          } else {
+            exportGenericReportToCsv(
+              selectedKeys,
+              vatDataset.rows,
+              "UAE_VAT_Supplier_Report"
+            );
           }
         }}
       />

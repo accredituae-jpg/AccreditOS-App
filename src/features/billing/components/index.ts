@@ -1,9 +1,11 @@
 export { InvoiceTable } from "./InvoiceTable";
 export { ExpenseTable } from "./ExpenseTable";
 export { ReceiptTable } from "./ReceiptTable";
+export { VendorReceiptTable } from "./VendorReceiptTable";
 export { InvoiceCard } from "./InvoiceCard";
 export { ExpenseCard } from "./ExpenseCard";
 export { ReceiptCard } from "./ReceiptCard";
+export { VendorReceiptCard } from "./VendorReceiptCard";
 export { InvoicesTab } from "./InvoicesTab";
 export { ExpensesTab } from "./ExpensesTab";
 export { ReceiptsTab } from "./ReceiptsTab";
@@ -13,3 +15,4 @@ export { DiscountInputControl } from "./DiscountInputControl";
 export { VendorAccountCard } from "./VendorAccountCard";
 export { ClientAccountCard } from "./ClientAccountCard";
 export { ReceiptPrintTemplate } from "./ReceiptPrintTemplate";
+export { VendorPaymentPrintTemplate } from "./VendorPaymentPrintTemplate";

@@ -31,6 +31,9 @@ interface Step3ReviewProps {
   lineItems: GeneratedLineItem[];
   groupingMode?: InvoiceItemGrouping;
   onGroupingModeChange?: (mode: InvoiceItemGrouping) => void;
+  hasManualLineOverrides?: boolean;
+  onEditLineItem?: (index: number, field: "unitPrice" | "lineVat" | "lineTotal", value: number) => void;
+  onResetLineOverrides?: () => void;
   calculations: {
     subtotal: number;
     discount?: number;
@@ -61,6 +64,9 @@ export function Step3Review({
   lineItems,
   groupingMode = "itemized",
   onGroupingModeChange,
+  hasManualLineOverrides = false,
+  onEditLineItem,
+  onResetLineOverrides,
   calculations,
   discountType,
   discountValue,
@@ -79,6 +85,59 @@ export function Step3Review({
       { groupBy: groupingMode },
     );
   }, [lineItems, groupingMode]);
+
+  const canEditRows = groupingMode === "itemized" && Boolean(onEditLineItem);
+
+  const [draftInputs, setDraftInputs] = React.useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    setDraftInputs({});
+  }, [lineItems]);
+
+  const renderEditableCell = (
+    index: number,
+    field: "unitPrice" | "lineVat" | "lineTotal",
+    numValue: number,
+    highlight = false,
+  ) => {
+    const key = `${index}-${field}`;
+    const displayVal =
+      draftInputs[key] !== undefined ? draftInputs[key] : Number(numValue || 0).toFixed(2);
+    return (
+      <Input
+        type="text"
+        inputMode="decimal"
+        value={displayVal}
+        onChange={(e) => {
+          const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+          setDraftInputs((prev) => ({ ...prev, [key]: cleaned }));
+        }}
+        onBlur={() => {
+          const raw = draftInputs[key];
+          if (raw === undefined) return;
+          const parsed = parseFloat(raw);
+          setDraftInputs((prev) => {
+            const copy = { ...prev };
+            delete copy[key];
+            return copy;
+          });
+          if (!Number.isNaN(parsed) && onEditLineItem) {
+            onEditLineItem(index, field, parsed);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            (e.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+        className={cn(
+          "h-7 px-1.5 text-right font-mono text-xs bg-background",
+          highlight ? "font-semibold text-foreground" : "text-muted-foreground",
+        )}
+      />
+    );
+  };
 
   return (
     <div className="space-y-5 animate-in fade-in-50 duration-200">
@@ -121,7 +180,7 @@ export function Step3Review({
         <div className="bg-muted/30 px-3.5 py-2 border-b border-border flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Line Items Preview ({displayedItems.length})
+              Line Items {canEditRows ? "(Editable)" : "Preview"} ({displayedItems.length})
             </span>
             {lineItems.length !== displayedItems.length && (
               <span className="text-[10px] text-muted-foreground font-medium">
@@ -130,35 +189,64 @@ export function Step3Review({
             )}
           </div>
 
-          
+          <div className="flex items-center gap-2">
+            {!canEditRows && onGroupingModeChange && (
+              <button
+                type="button"
+                onClick={() => onGroupingModeChange("itemized")}
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                Switch to Itemized to edit amounts
+              </button>
+            )}
+            {hasManualLineOverrides && onResetLineOverrides && (
+              <button
+                type="button"
+                onClick={onResetLineOverrides}
+                className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 hover:bg-amber-500/20"
+              >
+                Reset Auto
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="bg-muted/15 px-3.5 py-1.5 border-b border-border/60 text-[10px] font-bold text-muted-foreground grid grid-cols-12 uppercase tracking-wider items-center">
-          <span className="col-span-7">
+        <div className="bg-muted/15 px-3.5 py-1.5 border-b border-border/60 text-[10px] font-bold text-muted-foreground grid grid-cols-12 gap-1.5 uppercase tracking-wider items-center">
+          <span className="col-span-5">
             <span>Description / Breakdown</span>
             <span className="block text-[8px] font-normal normal-case tracking-normal text-muted-foreground/80 leading-tight">
-              Safety Consultancy Services
+              {canEditRows ? "Edit Unit Price, VAT, or Total per row" : "Safety Consultancy Services"}
             </span>
           </span>
           <span className="col-span-1 text-center">Qty</span>
           <span className="col-span-2 text-right">Unit Price</span>
+          <span className="col-span-2 text-right">VAT (5%)</span>
           <span className="col-span-2 text-right">Total</span>
         </div>
 
-        <div className="max-h-48 overflow-y-auto divide-y divide-border/40 text-xs">
+        <div className="max-h-56 overflow-y-auto divide-y divide-border/40 text-xs">
           {displayedItems.map((item, index) => (
-            <div key={index} className="px-3.5 py-2 grid grid-cols-12 items-center">
-              <span className="col-span-7 font-medium text-foreground truncate pr-2">
+            <div key={index} className="px-3.5 py-1.5 grid grid-cols-12 gap-1.5 items-center">
+              <span className="col-span-5 font-medium text-foreground truncate pr-1" title={item.description}>
                 {item.description}
               </span>
               <span className="col-span-1 text-center font-mono text-muted-foreground">
                 {item.qty}
               </span>
               <span className="col-span-2 text-right font-mono text-muted-foreground">
-                {formatAED(item.unitPrice)}
+                {canEditRows
+                  ? renderEditableCell(index, "unitPrice", item.unitPrice)
+                  : formatAED(item.unitPrice)}
+              </span>
+              <span className="col-span-2 text-right font-mono text-muted-foreground">
+                {canEditRows
+                  ? renderEditableCell(index, "lineVat", item.vatAmount)
+                  : formatAED(item.vatAmount)}
               </span>
               <span className="col-span-2 text-right font-mono font-semibold text-foreground">
-                {formatAED(item.totalAmount)}
+                {canEditRows
+                  ? renderEditableCell(index, "lineTotal", item.totalAmount, true)
+                  : formatAED(item.totalAmount)}
               </span>
             </div>
           ))}

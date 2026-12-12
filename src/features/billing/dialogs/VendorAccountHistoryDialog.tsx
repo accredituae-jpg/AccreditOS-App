@@ -13,9 +13,10 @@ import {
   DollarSign,
   Receipt,
   FileText,
+  Printer,
 } from "lucide-react";
 import type { VendorSummaryItem } from "@/lib/api/financeApi";
-import type { VendorBill } from "../types/billing.types";
+import type { VendorBill, VendorPayment } from "../types/billing.types";
 
 interface VendorAccountHistoryDialogProps {
   vendor: VendorSummaryItem | null;
@@ -23,6 +24,7 @@ interface VendorAccountHistoryDialogProps {
   onOpenChange: (open: boolean) => void;
   onPayVendor?: (vendor: VendorSummaryItem) => void;
   onViewSingleBill?: (bill: VendorBill) => void;
+  onViewVoucher?: (payment: VendorPayment, bill: VendorBill) => void;
 }
 
 export function VendorAccountHistoryDialog({
@@ -31,6 +33,7 @@ export function VendorAccountHistoryDialog({
   onOpenChange,
   onPayVendor,
   onViewSingleBill,
+  onViewVoucher,
 }: VendorAccountHistoryDialogProps) {
   if (!vendor) return null;
 
@@ -77,7 +80,7 @@ export function VendorAccountHistoryDialog({
             </div>
           </div>
 
-          {pending > 0.01 && onPayVendor && (
+          {Number(vendor.billedBalance || 0) > 0.01 && onPayVendor && (
             <Button
               type="button"
               size="sm"
@@ -88,7 +91,7 @@ export function VendorAccountHistoryDialog({
               className="h-7 text-xs font-semibold gap-1 bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 self-end sm:self-auto"
             >
               <DollarSign className="w-3.5 h-3.5" />
-              Pay Vendor
+              Create Receipt
             </Button>
           )}
         </div>
@@ -121,21 +124,9 @@ export function VendorAccountHistoryDialog({
             <div className="flex items-center gap-1.5 min-w-0">
               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span className="text-[11px] text-amber-700 dark:text-amber-300 truncate">
-                {unbilledCerts.length} unbilled certificate{unbilledCerts.length !== 1 ? "s" : ""} awaiting billing
+                {unbilledCerts.length} unbilled certificate{unbilledCerts.length !== 1 ? "s" : ""} awaiting vendor bill
               </span>
             </div>
-            {onPayVendor && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenChange(false);
-                  onPayVendor(vendor);
-                }}
-                className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline shrink-0"
-              >
-                Pay Now →
-              </button>
-            )}
           </div>
         )}
 
@@ -230,6 +221,19 @@ export function VendorAccountHistoryDialog({
                     </div>
 
                     <div className="flex items-center gap-1">
+                      {onViewVoucher && (b.payments || []).length > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onViewVoucher(b.payments[0], b)}
+                          className="h-6 px-2 text-[10px] gap-1 text-primary border-primary/30 hover:bg-primary/10"
+                          title="Open Payment Voucher"
+                        >
+                          <Printer className="w-3 h-3" />
+                          <span className="hidden sm:inline">Voucher</span>
+                        </Button>
+                      )}
+
                       {allUrls.length > 0 && (
                         <a
                           href={allUrls[0]}

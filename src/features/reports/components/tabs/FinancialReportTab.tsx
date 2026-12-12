@@ -16,6 +16,7 @@ import {
   ChevronDown,
   X,
   Building2,
+  Percent,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,15 @@ import {
   ExportColumnsDialog,
   ExportColumnItem,
 } from "../dialogs/ExportColumnsDialog";
+import { VatReportExportDialog } from "../dialogs/VatReportExportDialog";
+import { exportVatReportToExcel } from "../../utils/exportReportExcel";
+import { exportGenericReportToCsv } from "../../utils/exportReportCsv";
+import {
+  CLIENT_VAT_COLUMNS,
+  VatReportDateBasis,
+  buildClientVatReportDataset,
+  getDefaultClientVatColumns,
+} from "../../utils/vatReportUtils";
 import { apiGetClients, apiGetClientSoa } from "@/lib/api/clientApi";
 import { ClientSoaPreviewDialog } from "@/features/clients/dialogs/ClientSoaPreviewDialog";
 import type {
@@ -72,6 +82,9 @@ const FINANCIAL_COLUMNS = [
 export function FinancialReportTab() {
   const { toast } = useToast();
   const [exportDialogOpen, setExportDialogOpen] = React.useState(false);
+  const [vatDialogOpen, setVatDialogOpen] = React.useState(false);
+  const [vatDateBasis, setVatDateBasis] =
+    React.useState<VatReportDateBasis>("invoice_date");
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
   const [soaDialogOpen, setSoaDialogOpen] = React.useState(false);
   const [soaLoading, setSoaLoading] = React.useState(false);
@@ -101,6 +114,7 @@ export function FinancialReportTab() {
     pageSize,
     setPageSize,
     dateBounds,
+    rawInvoices,
     totalPages,
     totalCount,
     paginatedInvoices,
@@ -134,6 +148,19 @@ export function FinancialReportTab() {
     if (clientId === "all") return null;
     return clients.find((c: any) => c.id === clientId) || null;
   }, [clients, clientId]);
+
+  const vatDataset = React.useMemo(
+    () =>
+      buildClientVatReportDataset({
+        allInvoices: rawInvoices,
+        dateBounds,
+        dateBasis: vatDateBasis,
+        clientId,
+        statusFilter,
+        search,
+      }),
+    [rawInvoices, dateBounds, vatDateBasis, clientId, statusFilter, search]
+  );
 
   const handleOpenSoa = async () => {
     if (clientId === "all" || !selectedClient) {
@@ -630,6 +657,18 @@ export function FinancialReportTab() {
 
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => setVatDialogOpen(true)}
+            disabled={rawInvoices.length === 0 || isLoading}
+            className="flex-1 sm:flex-initial h-8 px-3 text-xs border-primary/40 text-primary hover:bg-primary/10 font-semibold flex items-center justify-center gap-1.5"
+            title="Export UAE Paid VAT Report (partial payments prorated automatically)"
+          >
+            <Percent className="w-3.5 h-3.5" />
+            <span>VAT Report</span>
+          </Button>
+
+          <Button
+            size="sm"
             onClick={() => setExportDialogOpen(true)}
             disabled={totalCount === 0 || isLoading}
             className="flex-1 sm:flex-initial h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center justify-center gap-1.5 shadow-xs"
@@ -859,6 +898,37 @@ export function FinancialReportTab() {
             exportExcel(selectedKeys);
           } else {
             exportCsv(selectedKeys);
+          }
+        }}
+      />
+
+      {/* VAT REPORT EXPORT DIALOG */}
+      <VatReportExportDialog
+        open={vatDialogOpen}
+        onOpenChange={setVatDialogOpen}
+        title="Client VAT Report (Output VAT)"
+        periodLabel={dateBounds?.label || "All Time"}
+        allColumns={CLIENT_VAT_COLUMNS}
+        defaultColumns={getDefaultClientVatColumns(vatDateBasis, vatDateBasis === "invoice_date")}
+        dateBasis={vatDateBasis}
+        onDateBasisChange={setVatDateBasis}
+        isInvoicedBasis={vatDateBasis === "invoice_date"}
+        dataset={vatDataset}
+        onExport={(selectedKeys, format) => {
+          if (format === "excel") {
+            exportVatReportToExcel({
+              sheetName: "Client VAT Report",
+              rows: vatDataset.rows,
+              selectedColumnKeys: selectedKeys,
+              filenamePrefix: "UAE_VAT_Client_Report",
+              monthlySummary: vatDataset.monthlySummary,
+            });
+          } else {
+            exportGenericReportToCsv(
+              selectedKeys,
+              vatDataset.rows,
+              "UAE_VAT_Client_Report"
+            );
           }
         }}
       />

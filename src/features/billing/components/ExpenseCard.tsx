@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatAED, cn } from "@/lib/utils";
 import type { Expense, ExpensePaymentMethod } from "../types/billing.types";
-import { isExpenseEditable } from "../utils/billing.utils";
+import { extractUrlsAndCleanText, isExpenseEditable } from "../utils/billing.utils";
 
 interface ExpenseCardProps {
   expense: Expense;
@@ -55,6 +56,7 @@ export function ExpenseCard({
 
   const editCheck = isExpenseEditable(expense, permissions.isSuperAdmin);
   const allowEdit = permissions.canEdit && editCheck.canEdit;
+  const { urls: receiptUrls, cleanText } = extractUrlsAndCleanText(expense.description);
 
   const methodLabel =
     expense.paymentMethod === "petty_cash"
@@ -134,9 +136,24 @@ export function ExpenseCard({
 
         {/* Expense Info Container */}
         <div className="p-2.5 rounded-lg bg-muted/40 dark:bg-muted/15 border border-border/50 mb-3 space-y-1">
-          <p className="font-medium text-foreground text-xs line-clamp-2">
-            {expense.description || "No description provided"}
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-medium text-foreground text-xs line-clamp-2 min-w-0">
+              {cleanText || (receiptUrls.length > 0 ? "Receipt link attached" : "No description provided")}
+            </p>
+            {receiptUrls.length > 0 && (
+              <a
+                href={receiptUrls[0]}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline bg-primary/10 px-1.5 py-0.5 rounded"
+                title="Open Attached Receipt"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {receiptUrls.length > 1 ? `Receipt (${receiptUrls.length})` : "Receipt"}
+              </a>
+            )}
+          </div>
           <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
             <span>Method:</span>
             <span className="font-medium text-foreground">{methodLabel}</span>
@@ -196,6 +213,19 @@ export function ExpenseCard({
           <Eye className="w-3.5 h-3.5" />
           View
         </Button>
+
+        {receiptUrls.length > 0 && (
+          <a
+            href={receiptUrls[0]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center rounded-lg h-8 text-xs px-2.5 gap-1.5 text-primary hover:bg-primary/10 border border-primary/20 font-medium"
+            title="Open Attached Receipt"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Receipt
+          </a>
+        )}
 
         {allowEdit && (
           <Button

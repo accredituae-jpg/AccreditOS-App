@@ -7,6 +7,7 @@ import {
   Receipt,
   FileSpreadsheet,
   ArrowDownUp,
+  Percent,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -21,6 +22,7 @@ import { FinancialReportTab } from "../components/tabs/FinancialReportTab";
 import { TrainingsReportTab } from "../components/tabs/TrainingsReportTab";
 import { VendorBillsReportTab } from "../components/tabs/VendorBillsReportTab";
 import { TransactionsReportTab } from "../components/tabs/TransactionsReportTab";
+import { TaxVatReportTab } from "../components/tabs/TaxVatReportTab";
 
 const REPORT_TABS = [
   {
@@ -61,6 +63,14 @@ const REPORT_TABS = [
     icon: Receipt,
     iconColor: "text-amber-600 dark:text-amber-400",
     badgeBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    developerOnly: false,
+  },
+  {
+    key: "vat_tax",
+    label: "Tax & UAE VAT",
+    icon: Percent,
+    iconColor: "text-rose-600 dark:text-rose-400",
+    badgeBg: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
     developerOnly: false,
   },
 ];
@@ -241,6 +251,13 @@ export default function ReportsPage() {
           className="mt-0 focus-visible:outline-hidden"
         >
           <VendorBillsReportTab />
+        </TabsContent>
+
+        <TabsContent
+          value="vat_tax"
+          className="mt-0 focus-visible:outline-hidden"
+        >
+          <TaxVatReportTab />
         </TabsContent>
       </Tabs>
     </div>

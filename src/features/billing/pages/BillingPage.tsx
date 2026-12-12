@@ -50,7 +50,7 @@ import {
   EditVendorBillDialog,
   RecordVendorPaymentDialog,
   VendorBillDetailsDialog,
-  PayVendorAccountDialog,
+  AddVendorReceiptDialog,
   ReimburseExpenseDialog,
 } from "../dialogs";
 import { AwardingBodyDialog, type AwardingBodyFormData } from "@/features/settings/dialogs/AwardingBodyDialog";
@@ -187,6 +187,10 @@ export default function BillingPage() {
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [showAddReceipt, setShowAddReceipt] = useState(false);
   const [showAddVendorBill, setShowAddVendorBill] = useState(false);
+  const [preselectedVendorForBill, setPreselectedVendorForBill] = useState<string | undefined>(undefined);
+  const [receiptSubTab, setReceiptSubTab] = useState<"client" | "vendor">("client");
+  const [showAddVendorReceipt, setShowAddVendorReceipt] = useState(false);
+  const [preselectedVendorForReceipt, setPreselectedVendorForReceipt] = useState<string | undefined>(undefined);
 
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
@@ -205,7 +209,6 @@ export default function BillingPage() {
   const [editingVendorData, setEditingVendorData] = useState<AwardingBodyFormData | null>(null);
   const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
   const [payVendorBill, setPayVendorBill] = useState<VendorBill | null>(null);
-  const [payVendorAccount, setPayVendorAccount] = useState<VendorSummaryItem | null>(null);
   const [cancelVendorBill, setCancelVendorBill] = useState<VendorBill | null>(null);
   const [deleteVendorBill, setDeleteVendorBill] = useState<VendorBill | null>(null);
 
@@ -647,17 +650,33 @@ export default function BillingPage() {
             </Button>
           )) ||
           (activeTab === "receipts" && canCreateInvoice && (
-            <Button
-              onClick={() => setShowAddReceipt(true)}
-              className="gap-2 w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Record Receipt
-            </Button>
+            receiptSubTab === "vendor" ? (
+              <Button
+                onClick={() => {
+                  setPreselectedVendorForReceipt(undefined);
+                  setShowAddVendorReceipt(true);
+                }}
+                className="gap-2 w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Create Vendor Receipt
+              </Button>
+            ) : (
+              <Button
+                onClick={() => setShowAddReceipt(true)}
+                className="gap-2 w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Record Receipt
+              </Button>
+            )
           )) ||
           (activeTab === "vendor-bills" && canCreateInvoice && (
             <Button
-              onClick={() => setShowAddVendorBill(true)}
+              onClick={() => {
+                setPreselectedVendorForBill(undefined);
+                setShowAddVendorBill(true);
+              }}
               className="gap-2 w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
@@ -900,11 +919,17 @@ export default function BillingPage() {
             bills={vendorBills}
             vendorsSummary={vendorSummariesData}
             loadingVendors={isVendorSummariesLoading}
-            onPayVendorAccount={setPayVendorAccount}
+            onCreateVendorReceipt={(vendor) => {
+              setPreselectedVendorForReceipt(vendor.id);
+              setShowAddVendorReceipt(true);
+            }}
             view={effectiveView}
             loading={loading}
             pagination={vendorBillPagination}
-            onAddClick={() => setShowAddVendorBill(true)}
+            onAddClick={(vendorId) => {
+              setPreselectedVendorForBill(vendorId);
+              setShowAddVendorBill(true);
+            }}
             onEditBillClick={setEditingVendorBill}
             onEditVendorClick={handleEditVendorClick}
             onRecordPaymentClick={setPayVendorBill}
@@ -923,6 +948,14 @@ export default function BillingPage() {
           <ReceiptsTab
             receipts={paginatedReceipts}
             view={effectiveView}
+            subTab={receiptSubTab}
+            onSubTabChange={setReceiptSubTab}
+            searchQuery={searchQuery}
+            onCreateVendorReceipt={() => {
+              setPreselectedVendorForReceipt(undefined);
+              setShowAddVendorReceipt(true);
+            }}
+            onViewVendorBill={setViewVendorBill}
             actions={receiptActions}
             permissions={receiptPermissions}
             pagination={receiptPagination}
@@ -1107,7 +1140,24 @@ export default function BillingPage() {
 
       <AddVendorBillDialog
         open={showAddVendorBill}
-        onOpenChange={setShowAddVendorBill}
+        onOpenChange={(open) => {
+          setShowAddVendorBill(open);
+          if (!open) setPreselectedVendorForBill(undefined);
+        }}
+        preselectedVendorId={preselectedVendorForBill}
+        onSuccess={() => {
+          refetchVendorSummaries();
+          refresh();
+        }}
+      />
+
+      <AddVendorReceiptDialog
+        open={showAddVendorReceipt}
+        onClose={() => {
+          setShowAddVendorReceipt(false);
+          setPreselectedVendorForReceipt(undefined);
+        }}
+        preselectedVendorId={preselectedVendorForReceipt}
         onSuccess={() => {
           refetchVendorSummaries();
           refresh();
@@ -1173,16 +1223,6 @@ export default function BillingPage() {
         bill={payVendorBill}
         open={!!payVendorBill}
         onOpenChange={(open) => !open && setPayVendorBill(null)}
-        onSuccess={() => {
-          refetchVendorSummaries();
-          refresh();
-        }}
-      />
-
-      <PayVendorAccountDialog
-        vendor={payVendorAccount}
-        open={Boolean(payVendorAccount)}
-        onOpenChange={(open) => !open && setPayVendorAccount(null)}
         onSuccess={() => {
           refetchVendorSummaries();
           refresh();

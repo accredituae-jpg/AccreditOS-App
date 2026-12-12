@@ -279,6 +279,21 @@ export async function apiRecordVendorPayment(
   });
 }
 
+export async function apiCreateVendorReceipt(data: {
+  awardingBodyId?: string;
+  allocations: { billId: string; amount: number }[];
+  paymentDate?: string;
+  paymentMethod: "BANK_TRANSFER" | "CHEQUE" | "CASH";
+  referenceNo?: string;
+  bankAccount?: string;
+  notes?: string;
+}): Promise<ApiResponse<any>> {
+  return fetchApi("/api/finance/vendor-bills/receipts", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
 export async function apiDeleteVendorPayment(
   billId: string,
   paymentId: string,

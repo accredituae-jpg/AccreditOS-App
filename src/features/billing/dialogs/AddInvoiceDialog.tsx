@@ -243,6 +243,9 @@ export function AddInvoiceDialog({
             lineItems={wizard.calculations.lineItems}
             groupingMode={wizard.groupingMode}
             onGroupingModeChange={wizard.setGroupingMode}
+            hasManualLineOverrides={wizard.hasManualLineOverrides}
+            onEditLineItem={wizard.updateLineItemOverride}
+            onResetLineOverrides={wizard.resetLineItemOverrides}
             calculations={wizard.calculations}
             discountType={wizard.discountType}
             discountValue={wizard.discountValue}

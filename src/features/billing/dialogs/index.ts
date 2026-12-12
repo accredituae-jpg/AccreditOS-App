@@ -18,3 +18,5 @@ export { PayVendorAccountDialog } from "./PayVendorAccountDialog";
 export { DownloadInvoiceDialog } from "./DownloadInvoiceDialog";
 export { DownloadReceiptDialog } from "./DownloadReceiptDialog";
 export { ReimburseExpenseDialog } from "./ReimburseExpenseDialog";
+export { VendorPaymentReceiptDialog } from "./VendorPaymentReceiptDialog";
+export { AddVendorReceiptDialog } from "./AddVendorReceiptDialog";
