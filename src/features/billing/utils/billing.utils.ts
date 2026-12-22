@@ -581,10 +581,33 @@ export function getInvoiceItems(
       for (const li of invoice.lineItems) {
         const certObj = (li as any).certificate || (li as any).training;
         const parsed = parseLineItemDescription(li.description, certObj);
-        const key = parsed.courseName.toLowerCase();
+        const bodyKey = (parsed.awardingBody || "").trim().toLowerCase();
+        const liUnitPrice = Number(li.unitPrice || 0);
+        const baseKey = options?.showAwardingBody
+          ? `${parsed.courseName.toLowerCase()}:::${bodyKey}`
+          : parsed.courseName.toLowerCase();
 
-        let group = map.get(key);
+        // Reuse an existing group only if the unit price matches (allowing ±0.02 AED for inclusive-VAT 1-fil rounding)
+        let group: {
+          courseName: string;
+          awardingBody?: string;
+          qty: number;
+          grossAmount: number;
+          vatAmount: number;
+          totalAmount: number;
+          unitPrice: number;
+          delegates: Set<string>;
+        } | undefined;
+
+        for (const [k, g] of map.entries()) {
+          if (k.startsWith(`${baseKey}:::`) && Math.abs(g.unitPrice - liUnitPrice) <= 0.02) {
+            group = g;
+            break;
+          }
+        }
+
         if (!group) {
+          const key = `${baseKey}:::${liUnitPrice.toFixed(2)}`;
           group = {
             courseName: parsed.courseName,
             awardingBody: parsed.awardingBody,
@@ -592,7 +615,7 @@ export function getInvoiceItems(
             grossAmount: 0,
             vatAmount: 0,
             totalAmount: 0,
-            unitPrice: Number(li.unitPrice || 0),
+            unitPrice: liUnitPrice,
             delegates: new Set(),
           };
           map.set(key, group);

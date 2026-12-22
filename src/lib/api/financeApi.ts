@@ -1,4 +1,5 @@
 import { fetchApi } from "./client";
+import { privateClient } from "./axios/privateClient";
 import { ApiResponse } from "@/types/api";
 
 // Invoices
@@ -574,4 +575,29 @@ export async function apiGetPendingClientsSummary(): Promise<
   ApiResponse<PendingClientsSummary>
 > {
   return fetchApi<PendingClientsSummary>("/api/finance/pending-clients-summary");
+}
+
+export async function apiDownloadMonthlyExcelReport(
+  year: number,
+  month: number,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await privateClient.get("/api/finance/reports/monthly-excel", {
+    params: { year, month },
+    responseType: "blob",
+    timeout: 60000,
+  });
+
+  const disposition = String(response.headers?.["content-disposition"] || "");
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
+  const fallback = `AccreditOS_Monthly_Report_${year}-${String(month).padStart(2, "0")}_${monthNames[month - 1] || "Month"}.xlsx`;
+  const filename = match?.[1] || fallback;
+
+  return {
+    blob: response.data as Blob,
+    filename,
+  };
 }

@@ -8,7 +8,9 @@ import {
   FileSpreadsheet,
   ArrowDownUp,
   Percent,
+  Download,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Select,
@@ -23,6 +25,7 @@ import { TrainingsReportTab } from "../components/tabs/TrainingsReportTab";
 import { VendorBillsReportTab } from "../components/tabs/VendorBillsReportTab";
 import { TransactionsReportTab } from "../components/tabs/TransactionsReportTab";
 import { TaxVatReportTab } from "../components/tabs/TaxVatReportTab";
+import { MonthlyExcelReportDialog } from "../components/dialogs/MonthlyExcelReportDialog";
 
 const REPORT_TABS = [
   {
@@ -78,6 +81,7 @@ const REPORT_TABS = [
 export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeRole, setActiveRole] = React.useState(getActiveRole());
+  const [monthlyExcelOpen, setMonthlyExcelOpen] = React.useState(false);
 
   React.useEffect(() => {
     const handler = () => setActiveRole(getActiveRole());
@@ -138,7 +142,22 @@ export default function ReportsPage() {
             </p>
           </div>
         </div>
+        {canViewTransactions && (
+          <Button
+            onClick={() => setMonthlyExcelOpen(true)}
+            variant="outline"
+            className="gap-2 shrink-0 border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          >
+            <Download className="w-4 h-4" />
+            Monthly Excel Report
+          </Button>
+        )}
       </div>
+
+      <MonthlyExcelReportDialog
+        open={monthlyExcelOpen}
+        onOpenChange={setMonthlyExcelOpen}
+      />
 
       {/* REPORT TABS */}
       <Tabs
